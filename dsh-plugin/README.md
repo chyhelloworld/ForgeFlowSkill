@@ -65,8 +65,13 @@ L2 过度防御复杂度失控、L3 过早接受平庸方案、L4 过早收敛�
 
 ## 看板面板（只读）
 
-侧边栏的 "ForgeFlow 看板" 读取项目根的 `.forgeflow/board.json`，显示需求、架构参考、模块与任务进度。
-快照不是自动生成的：在项目根运行一次（加 `--write` 才会落盘，重复运行内容不变时不会重写）：
+侧边栏的 "ForgeFlow 看板" 默认读取当前工作区的 `.forgeflow/architecture-board.html`，显示 0.11 的泳道、连线、搜索、聚焦和折叠交互。切换到“状态与进度”仍可读取 `.forgeflow/board.json`，显示原需求、架构参考、模块与任务进度。只有 HTML、没有 board.json 的项目也可以直接查看交互图。
+
+没有图、没有结构化节点、格式损坏或读取被拒绝时，面板明确说明原因并回退到原状态视图；没有会话时不会借用其他工作区的会话。切换工作区会立即移除旧图，过期读取结果不会覆盖新工作区。
+
+浏览器只从 HTML 导出提取有界 JSON 与状态摘要文本，忽略项目自带脚本、样式和其他 HTML。交互界面复用随插件构建的可信模板，在仅允许脚本的 sandbox iframe 中运行，不授予同源、表单或弹窗权限；脚本 hash CSP 禁止网络/子框架。显示状态仍是来源声明，不由看板判定实现或业务验收。
+
+刷新仅重新读取已有产物，不调用生成器、不执行命令、不写项目文件。数据不是自动生成的：在项目根运行一次（加 `--write` 才会落盘，重复运行内容不变时不会重写）：
 
 ```powershell
 node .forgeflow/dsh-plugin/generate-board.mjs --write
@@ -80,6 +85,18 @@ node .forgeflow/dsh-plugin/generate-board.mjs --intent source/planning/intent-vi
 - 注册是幂等的：宿主重复 apply 同一客户端插件时，已有的 `ff-board` 侧栏项与主面板会被跳过，不再向控制台报“already has an entry”。
 - **客户端插件需要重启 DSH 才生效**；更新快照后点面板的"刷新"即可，无需重启。
 - 面板只读：改需求/任务仍走 FF 技能与 `openspec`，插件不写项目文件。
+
+### 源码维护：可信嵌入模板
+
+模板继续以 [architecture-template.html](architecture-template.html) 为单一来源。源码修改模板后，在 ForgeFlow 源码仓库执行下列命令，将可信模板与脚本 CSP hash 构建进客户端；运行中的看板不会构建或读取宿主私有目录：
+
+```powershell
+node dsh-plugin/build-client.mjs
+node dsh-plugin/build-client.mjs --check
+node --test dsh-plugin/tests/*.test.mjs
+```
+
+构建脚本仅用于源码开发，不是运行时依赖。嵌入适配只跳过 opaque iframe 不允许的地址栏改写，不放宽 sandbox；独立 HTML 的交互与深链接行为不变。更新全局插件后须重新加载插件/重启 DSH 并刷新原 GUI 验证，不能把单元测试、独立测试页或文件同步当作当前 GUI 已加载。
 
 ## 可选架构主干图
 

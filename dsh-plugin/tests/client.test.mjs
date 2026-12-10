@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import fs from 'node:fs';
+import { renderArchitectureHtml } from '../render-architecture.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -182,4 +184,102 @@ test('client half degrades to an empty plugin when React is missing', async (t) 
   assert.deepEqual(plugin.inject, []);
   assert.equal(typeof plugin.apply, 'function');
   plugin.apply({});
+});
+
+function graphExport() {
+  const b = sampleBoard();
+  b.architecture = {kind:'graph',items:[],graph:{goal:'Example',goal_id:'R-1',source_revision:'r1',design:'proposed',nodes:[{id:'a',label:'Example node',stage:'Main',ref:'docs/a.md#a',required:true,requirement_ids:['R-1']}],edges:[],path:['a'],gaps:[{label:'Implementation unknown',required:true,ref:'docs/a.md#g'}]}};
+  return renderArchitectureHtml(b);
+}
+
+test('HTML export works without board.json and reads only the selected workspace', async (t) => {
+  t.after(() => { delete globalThis.window; });
+  const calls=[];
+  const plugin=await loadPlugin(()=>fakeReact);
+  const state=await plugin.__test.loadPanel(fakeContext(async (sid,file)=>{
+    calls.push([sid,file]);
+    if(file.endsWith('/board.json')) throw new Error('ENOENT');
+    return {ok:true,value:{text:graphExport()}};
+  }),'w1');
+  assert.equal(state.status,'no-snapshot');
+  assert.equal(state.diagram.status,'ready');
+  assert.deepEqual(calls,[['s1','E:/ws/a/.forgeflow/board.json'],['s1','E:/ws/a/.forgeflow/architecture-board.html']]);
+  assert.match(state.diagram.html,/sandbox|Content-Security-Policy/);
+  assert.match(state.diagram.html,/script-src 'sha256-/);
+});
+
+test('no graph or denied graph keeps the old valid status snapshot', async (t) => {
+  t.after(() => { delete globalThis.window; });
+  const plugin=await loadPlugin(()=>fakeReact);
+  for(const message of ['ENOENT','permission denied']) {
+    const state=await plugin.__test.loadPanel(fakeContext(async (_,file)=>{
+      if(file.endsWith('/board.json')) return {ok:true,value:{text:JSON.stringify(sampleBoard())}};
+      return {ok:false,error:{message}};
+    }),'w1');
+    assert.equal(state.status,'ready');
+    assert.equal(state.board.requirements[0].id,'R-1');
+    assert.equal(state.diagram.status,'unavailable');
+    assert.match(state.diagram.reason,/回退/);
+  }
+});
+
+test('a workspace without its own session never reads either artifact', async (t) => {
+  t.after(() => { delete globalThis.window; });
+  const plugin=await loadPlugin(()=>fakeReact);
+  const state=await plugin.__test.loadPanel(fakeContext(()=>{throw new Error('must not read')}),'w2');
+  assert.equal(state.status,'no-session');
+  assert.equal(state.diagram,undefined);
+});
+
+test('workspace HTML scripts, markup and declared child nodes are never reused', async (t) => {
+  t.after(() => { delete globalThis.window; });
+  const plugin=await loadPlugin(()=>fakeReact);
+  const html=graphExport().replace('<head>','<head><script>parent.__workspaceScriptExecuted=true</script><img src="https://attacker.invalid/leak">');
+  const frame=plugin.__test.graphFrame(html);
+  assert.doesNotMatch(frame,/__workspaceScriptExecuted|attacker\.invalid/);
+  assert.equal((frame.match(/<script>/g)||[]).length,1);
+  assert.match(frame,/if \(location.protocol !== 'about:'\)/);
+  const data=JSON.parse(frame.match(/<script id="ff-data" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+  assert.equal(data.graph.nodes[0].status,'hole');
+  assert.equal(data.task_summary,'任务进度未知：未启用 OpenSpec');
+});
+
+test('invalid, oversized, duplicate-ID and dangling-edge exports are rejected', async (t) => {
+  t.after(() => { delete globalThis.window; });
+  const plugin=await loadPlugin(()=>fakeReact);
+  assert.throws(()=>plugin.__test.graphFrame('<script>not a graph</script>'),/ff-data/);
+  assert.throws(()=>plugin.__test.graphFrame('x'.repeat(1024*1024+1)),/限制/);
+  const html=graphExport();
+  const data=JSON.parse(html.match(/<script id="ff-data" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+  const make=d=>'<script id="ff-data" type="application/json">'+JSON.stringify(d)+'</script>';
+  data.graph.nodes.push({...data.graph.nodes[0]});
+  assert.throws(()=>plugin.__test.graphFrame(make(data)),/重复/);
+  data.graph.nodes.pop();
+  data.graph.edges.push({from:'a',to:'missing',kind:'flow'});
+  assert.throws(()=>plugin.__test.graphFrame(make(data)),/未知节点/);
+});
+
+test('generated trusted template is reproducible from the source template', async (t) => {
+  t.after(() => { delete globalThis.window; });
+  const plugin=await loadPlugin(()=>fakeReact);
+  const frame=plugin.__test.graphFrame(graphExport());
+  const canonical=fs.readFileSync(path.join(here,'../architecture-template.html'),'utf8');
+  const styles=s=>s.match(/<style>([\s\S]*?)<\/style>/)[1];
+  assert.equal(styles(frame),styles(canonical));
+  assert.match(frame,/form-action 'none'/);
+  assert.match(frame,/connect-src 'none'/);
+});
+
+test('incomplete host pages fall back even when the first page contains valid graph data', async (t) => {
+  t.after(() => { delete globalThis.window; });
+  const plugin=await loadPlugin(()=>fakeReact);
+  for (const eof of [false,true]) {
+    const state=await plugin.__test.loadPanel(fakeContext(async (_,file)=>{
+      if(file.endsWith('/board.json')) return {ok:true,value:{text:JSON.stringify(sampleBoard())}};
+      return {ok:true,value:{text:graphExport(),eof,lines:964}};
+    }),'w1');
+    assert.equal(state.status,'ready');
+    assert.equal(state.diagram.status,eof ? 'ready' : 'unavailable');
+    if(!eof) assert.match(state.diagram.reason,/未完整读取/);
+  }
 });
