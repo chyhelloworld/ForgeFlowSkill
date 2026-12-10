@@ -70,6 +70,17 @@ class SourceChecks(unittest.TestCase):
         self.git('rm', '--cached', '--', TARGET)
         self.assertIn(f'{ENTRY}: broken local link', self.check(expected=1))
 
+    def test_directory_link_checks_final_index_after_children_are_removed(self):
+        self.write('README.md', '[可编辑图源](docs/diagrams/)\n')
+        for name in ('one.drawio', 'two.drawio'):
+            self.write(f'docs/diagrams/{name}', 'diagram\n')
+        self.git('add', '--', 'README.md', 'docs/diagrams')
+        self.commit('directory link baseline')
+        self.git('rm', '--cached', '--', 'docs/diagrams/one.drawio')
+        self.check()
+        self.git('rm', '--cached', '--', 'docs/diagrams/two.drawio')
+        self.assertIn('README.md: broken local link docs/diagrams/ (docs/diagrams)', self.check(expected=1))
+
     def test_base_comparison_reports_broken_changed_maintainer_link(self):
         self.write('docs/maintainers/example.md', '[No such file](missing.md)\n')
         self.git('add', '--', 'docs/maintainers/example.md')
@@ -80,6 +91,9 @@ class SourceChecks(unittest.TestCase):
     def test_review_runner_and_review_skill_have_distinct_test_selection(self):
         self.assertEqual(selected_groups(['tools/review/ff-reviewer.mjs']), {'review'})
         self.assertEqual(selected_groups(['skills/ff-review/SKILL.md']), {'source', 'skills'})
+
+    def test_example_policy_selects_its_contract(self):
+        self.assertEqual(selected_groups(['templates/ff-policy.example.json']), {'docs', 'policy-template'})
 
 
 if __name__ == '__main__':

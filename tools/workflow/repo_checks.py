@@ -5,7 +5,6 @@ from pathlib import Path
 import subprocess
 import sys
 import tarfile
-import tempfile
 import time
 
 from check_source import active_doc, git, git_paths
@@ -36,6 +35,8 @@ def selected_groups(paths):
             groups.update(('source', 'workflow'))
         if name.startswith(('docs/', 'templates/')) or active_doc(name):
             groups.add('docs')
+        if name == 'templates/ff-policy.example.json':
+            groups.add('policy-template')
         if name.startswith(('tools/installer/', 'bin/')) or name in {'installer.mjs', 'package.json'}:
             groups.update(('installer', 'payload'))
         if name.startswith('tools/openspec/'):
@@ -65,17 +66,9 @@ def find_push_tips(refs, remote):
     return tips
 
 
-def run_directory(require_root):
-    configured = os.environ.get('FF_TEST_ROOT')
-    root = Path(configured) if configured else None
-    if (require_root or configured) and (root is None or not root.is_absolute() or not root.is_dir()
-                                         or root.resolve() != root):
+def require_fixture_root():
+    if not os.environ.get('FF_TEST_ROOT'):
         raise ValueError('Create an absolute, non-symlink FF_TEST_ROOT outside the source checkout.')
-    if root is not None and root.is_relative_to(Path.cwd()):
-        raise ValueError('FF_TEST_ROOT must be outside the source checkout.')
-    directory = Path(tempfile.mkdtemp(prefix='ff-repo-checks-', dir=root))
-    print(f'Check fixtures and logs: {directory}', flush=True)
-    return directory
 
 
 def checkout_fixture(commit, directory):
@@ -91,9 +84,10 @@ def checkout_fixture(commit, directory):
 
 
 class Run:
-    def __init__(self, directory, root):
-        self.directory = directory
+    def __init__(self, directory, root, logs, prefix=''):
         self.root = root
+        self.logs = logs
+        self.prefix = prefix
         self.failed = False
         self.env = os.environ.copy()
         for name in git('rev-parse', '--local-env-vars').decode('ascii').splitlines():
@@ -110,9 +104,12 @@ class Run:
         result = subprocess.run(command, cwd=self.root,
                                 env=None if git_env else self.env, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT)
-        (self.directory / f'{label}.log').write_bytes(result.stdout)
+        (self.logs / f'{self.prefix}{label}.log').write_bytes(result.stdout)
+        timing = f'[{label}] exit={result.returncode} seconds={time.monotonic() - start:.3f}'
+        with (self.logs / f'{self.prefix}timing.log').open('a', encoding='utf-8') as record:
+            record.write(timing + '\n')
         print(result.stdout.decode('utf-8', errors='replace'), end='', flush=True)
-        print(f'[{label}] exit={result.returncode} seconds={time.monotonic() - start:.3f}', flush=True)
+        print(timing, flush=True)
         self.failed |= result.returncode != 0
         return result.returncode == 0
 
@@ -157,17 +154,32 @@ class Run:
                     self.installer('installer-resources', [INSTALLER_TESTS / 'resource-workspace.test.mjs'])
                     self.step('installer-smoke', 'node', '--test', '--test-name-pattern=^cold install:',
                               str(INSTALLER_TESTS / 'install.test.mjs'))
-        elif 'skills' in groups:
-            self.installer('skill-distribution', [INSTALLER_TESTS / f'{name}.test.mjs' for name in SKILL_TESTS])
+        if not ci:
+            # Full CI includes these tests in the installer suite. Local
+            # installer smoke coverage does not include the skill contracts.
+            distribution = set(SKILL_TESTS) if 'skills' in groups else set()
+            if 'policy-template' in groups:
+                distribution.add('docs-drift')
+            if distribution:
+                self.step('distribution', 'node', '--test',
+                          *(str(INSTALLER_TESTS / f'{name}.test.mjs') for name in sorted(distribution)))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--workspace', type=Path, help=argparse.SUPPRESS)
     commands = parser.add_subparsers(dest='mode', required=True)
     commands.add_parser('pre-push').add_argument('remote')
     commands.add_parser('ci').add_argument('--base')
     commands.add_parser('release')
     args = parser.parse_args()
+    if args.workspace is None:
+        wrapper = Path(__file__).with_name('repo_workspace.mjs')
+        return subprocess.run(['node', str(wrapper), sys.executable, *sys.argv[1:]]).returncode
+    workspace = args.workspace
+    logs = workspace.parent
+    if not logs.name.startswith('ff-repo-checks-') or not (workspace / '.ff-test-owner.json').is_file():
+        parser.error('Expected the owned workspace created by the repository test runner.')
     if args.mode == 'pre-push':
         failed = False
         for oid, paths in find_push_tips(sys.stdin, args.remote).items():
@@ -175,15 +187,18 @@ def main():
             print(f'{oid}: selected checks: {", ".join(sorted(groups)) or "none"}', flush=True)
             if not groups:
                 continue
-            directory = run_directory(bool(groups & {'installer', 'skills', 'openspec'}))
-            run = Run(directory, checkout_fixture(oid, directory))
+            if groups & {'installer', 'openspec'}:
+                require_fixture_root()
+            directory = workspace / oid
+            directory.mkdir()
+            run = Run(directory, checkout_fixture(oid, directory), logs, f'{oid[:12]}-')
             run.groups(groups)
             failed |= run.failed
         return failed
 
-    directory = run_directory(require_root=True)
+    require_fixture_root()
     root = Path.cwd()
-    run = Run(directory, root)
+    run = Run(workspace, root, logs)
     if args.mode == 'release':
         run.step('frozen-manifest', *PYTHON, 'tools/validate_package.py', '.')
         run.installer('frozen-payload', [INSTALLER_TESTS / name for name in sorted(FROZEN_TESTS)])
@@ -192,7 +207,7 @@ def main():
         run.step('index', *PYTHON, 'tools/workflow/check_source.py', '--all', *base, git_env=True)
         # Source installer tests need a matching test manifest. Build it in the
         # exported fixture only; the checked-in outputs are reserved for release.
-        run.root = checkout_fixture('HEAD', directory)
+        run.root = checkout_fixture('HEAD', workspace)
         run.groups(CI_GROUPS, ci=True)
     return run.failed
 

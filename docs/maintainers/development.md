@@ -26,10 +26,12 @@ Codex Goal 隔离候选的唯一契约是 [CODEX-GOAL-BRIDGE.md](CODEX-GOAL-BRID
 本仓库的钩子由维护者显式运行 `git config core.hooksPath .githooks` 启用。对于链接的 Git worktree，这条配置在同一仓库的工作区之间共享。只在当前命令验证时可用 `git -c core.hooksPath=.githooks commit ...` 或 `git -c core.hooksPath=.githooks push ...`。钩子需要 Python 3.11 或更新版本，推送选测还使用 Node 和现有静态验证依赖 PyYAML。
 
 - 提交前运行 `python -B -X utf8 tools/workflow/check_source.py`，从 Git 索引核对共享技能副本和受影响的本地文件链接。改名和删除会同时检查指向旧路径的引用。普通源码编辑可先提交，发布包在冻结时统一更新。
-- 推送前按各分支实际推出的提交选择测试。改 `tools/review/` 会跑审核程序测试，改 `skills/ff-review/` 会跑技能正文和分发检查。安装分发变更会选测资源与清单枚举、首次安装及解包器，完整安装回归由 CI 执行。测试从待推提交导出到独立目录，安装相关选测需要先设置下方的 `FF_TEST_ROOT`。运行输出给出测试目录、退出码和耗时。
+- 推送前按各分支实际推出的提交选择测试。改 `tools/review/` 会跑审核程序测试，改 `skills/ff-review/` 会跑技能正文和分发检查，两类以上改动合并选测。安装分发变更会选测资源与清单枚举、首次安装及解包器。改示例 policy 会额外检查 v2 模板。完整安装回归由 CI 执行。
 - PR 使用 GitHub Actions 的 Windows 干净检出运行 `python -B -X utf8 tools/workflow/repo_checks.py ci --base 'HEAD^1'`。在本地直验单个提交时可用 `--base HEAD^`。CI 的安装检查只更新临时源码副本中的测试清单。权限不足的符号链接和依赖完整原生构建的适用测试会显示 SKIP。钩子可跳过，PR 以 Actions 回执为准。
 
 在已核对源码根目录运行。Python 使用 UTF-8；临时目录、覆盖率、缓存与测试回执放源码外的项目内交接目录，避免写进 payload。installer 测试夹具统一放预先创建、绝对路径且无 symlink 祖先的 `FF_TEST_ROOT`，不再回落系统 temp。不要删除整个共享根目录。用下述 wrapper 只收尾本次创建的目录，默认预览；资源归属、失败现场、证据和备份边界见 [测试资源生命周期](TEST-RESOURCES.md)。
+
+仓库的推送前、CI 和冻结检查只回收本轮独占且成功运行的源码导出和测试夹具。原始输出、耗时和清理回执与夹具分开保存。失败或有 `.ff-preserve` 的夹具保留。直接运行下方 installer wrapper 时，仍用 `--clean-success` 显式启用回收。
 
 ```powershell
 # 先指定已授权、位于源码外的测试目录；以下为本项目 E 盘示例。

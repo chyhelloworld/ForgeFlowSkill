@@ -112,13 +112,14 @@ def active_doc(name):
 
 def link_errors(contents, index, all_files, changed):
     directories = {str(parent) for name in index for parent in PurePosixPath(name).parents}
+    affected_targets = changed | {str(parent) for name in changed for parent in PurePosixPath(name).parents}
     for name, data in sorted(contents.items()):
         skill = skill_markdown(name)
         if not skill and not active_doc(name):
             continue
         for link, path in local_links(data.decode('utf-8')):
             target = posixpath.normpath(posixpath.join(posixpath.dirname(name), path))
-            if name not in changed and target not in changed and not (all_files and skill):
+            if name not in changed and target not in affected_targets and not (all_files and skill):
                 continue
             if skill and not target.startswith('/'.join(name.split('/')[:2]) + '/'):
                 yield f'{name}: link leaves its installed skill: {link}'
