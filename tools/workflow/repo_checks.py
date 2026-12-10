@@ -1,0 +1,192 @@
+"""Run ForgeFlow repository checks on the commit being pushed or a clean CI checkout."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+
+from check_source import active_doc, git, git_paths
+
+
+PYTHON = (sys.executable, '-B', '-X', 'utf8')
+INSTALLER_TESTS = Path('tools/installer/tests')
+FROZEN_TESTS = {'payload.test.mjs', 'npx-cleanup.test.mjs'}
+SKILL_TESTS = ('docs-drift', 'lean-workflow-guardrails', 'four-layer-loading',
+               'defense-guidance', 'project-consistency', 'docker-resources')
+OPEN_SPEC_TESTS = ('ff-adopt', 'ff-build', 'ff-goal-status', 'ff-status')
+CI_GROUPS = {'source', 'review', 'rsi', 'workflow', 'docs', 'installer',
+             'openspec', 'codegraph', 'dsh', 'payload'}
+
+
+def selected_groups(paths):
+    groups = set()
+    for name in paths:
+        if name.startswith(('skills/', 'docs/maintainers/')) or name in {
+                'skill-versions.json', 'package.json', 'evaluations/scenarios.json'}:
+            groups.update(('source', 'skills'))
+        if name.startswith('tools/review/'):
+            groups.add('review')
+        if name.startswith('tools/rsi/'):
+            groups.add('rsi')
+        if name.startswith(('tools/workflow/', '.githooks/', '.github/')) or name in {
+                'tools/validate_package.py', 'tools/test_spec_lifecycle.py', 'tools/spec_lifecycle.py', 'ROUTING.md'}:
+            groups.update(('source', 'workflow'))
+        if name.startswith(('docs/', 'templates/')) or active_doc(name):
+            groups.add('docs')
+        if name.startswith(('tools/installer/', 'bin/')) or name in {'installer.mjs', 'package.json'}:
+            groups.update(('installer', 'payload'))
+        if name.startswith('tools/openspec/'):
+            groups.add('openspec')
+        if name.startswith('tools/codegraph/'):
+            groups.add('codegraph')
+        if name.startswith('dsh-plugin/'):
+            groups.add('dsh')
+    return groups
+
+
+def find_push_tips(refs, remote):
+    tips = {}
+    for row in refs:
+        _, local_oid, remote_ref, remote_oid = row.split()
+        if not remote_ref.startswith('refs/heads/') or not local_oid.strip('0'):
+            continue
+        if remote_oid.strip('0'):
+            known = subprocess.run(['git', 'cat-file', '-e', f'{remote_oid}^{{commit}}'],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+            diff = (git('diff', '--name-only', '-z', '--no-renames', remote_oid, local_oid, '--')
+                    if known else git('ls-tree', '--name-only', '-r', '-z', local_oid))
+        else:
+            diff = git('log', '--format=', '--name-only', '-z', '--no-renames',
+                       '--diff-merges=first-parent', local_oid, '--not', f'--remotes={remote}')
+        tips.setdefault(local_oid, set()).update(name.lstrip('\n') for name in git_paths(diff) if name.lstrip('\n'))
+    return tips
+
+
+def run_directory(require_root):
+    configured = os.environ.get('FF_TEST_ROOT')
+    root = Path(configured) if configured else None
+    if (require_root or configured) and (root is None or not root.is_absolute() or not root.is_dir()
+                                         or root.resolve() != root):
+        raise ValueError('Create an absolute, non-symlink FF_TEST_ROOT outside the source checkout.')
+    if root is not None and root.is_relative_to(Path.cwd()):
+        raise ValueError('FF_TEST_ROOT must be outside the source checkout.')
+    directory = Path(tempfile.mkdtemp(prefix='ff-repo-checks-', dir=root))
+    print(f'Check fixtures and logs: {directory}', flush=True)
+    return directory
+
+
+def checkout_fixture(commit, directory):
+    source = directory / 'source'
+    source.mkdir()
+    with subprocess.Popen(['git', 'archive', '--format=tar', commit], stdout=subprocess.PIPE) as archive:
+        with tarfile.open(fileobj=archive.stdout, mode='r|') as data:
+            data.extractall(source, filter='data')
+        archive.stdout.read()
+        if archive.wait():
+            raise ValueError(f'Cannot export {commit}')
+    return source
+
+
+class Run:
+    def __init__(self, directory, root):
+        self.directory = directory
+        self.root = root
+        self.failed = False
+        self.env = os.environ.copy()
+        for name in git('rev-parse', '--local-env-vars').decode('ascii').splitlines():
+            self.env.pop(name, None)
+        self.env.update({name: str(directory) for name in ('FF_TEST_ROOT', 'TMP', 'TEMP', 'TMPDIR')})
+        self.env.update(PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1')
+
+    def step(self, label, *command, git_env=False):
+        print(f'\n[{label}] {subprocess.list2cmdline(command)}', flush=True)
+        start = time.monotonic()
+        result = subprocess.run(command, cwd=self.root,
+                                env=None if git_env else self.env, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT)
+        (self.directory / f'{label}.log').write_bytes(result.stdout)
+        print(result.stdout.decode('utf-8', errors='replace'), end='', flush=True)
+        print(f'[{label}] exit={result.returncode} seconds={time.monotonic() - start:.3f}', flush=True)
+        self.failed |= result.returncode != 0
+        return result.returncode == 0
+
+    def installer(self, label, files):
+        self.step(label, 'node', 'tools/installer/test-workspace.mjs', '--', *(str(file) for file in files))
+
+    def groups(self, groups, *, ci=False):
+        if 'source' in groups:
+            self.step('source', *PYTHON, 'tools/validate_package.py', '.', '--source')
+        if 'review' in groups:
+            self.step('review', 'node', '--test', 'tools/review/ff-reviewer.test.mjs')
+        if 'rsi' in groups:
+            self.step('rsi', 'node', '--test', 'tools/rsi/ff-rsi.test.mjs')
+        if 'workflow' in groups:
+            self.step('workflow', *PYTHON, '-m', 'unittest', 'discover', '-s', 'tools/workflow', '-p', 'test_*.py', '-v')
+            self.step('legacy-policy', *PYTHON, 'tools/test_spec_lifecycle.py')
+            self.step('intake', 'node', '--test', 'tools/workflow/test_lightweight_intake.mjs')
+        elif 'skills' in groups:
+            self.step('skill-content', *PYTHON, 'tools/workflow/test_intent_contract.py')
+        if 'docs' in groups:
+            self.step('guide', *PYTHON, 'docs/check_guide.py', '--check')
+        if 'openspec' in groups:
+            self.step('openspec', 'node', '--test', *(f'tools/openspec/{name}.test.mjs' for name in OPEN_SPEC_TESTS))
+        if 'codegraph' in groups:
+            self.step('codegraph', *PYTHON, '-m', 'unittest', 'discover', '-s', 'tools/codegraph', '-p', 'test_*.py', '-v')
+        if 'dsh' in groups:
+            files = sorted(self.root.glob('dsh-plugin/tests/*.test.mjs'))
+            if files:
+                self.step('dsh', 'node', '--test', *(str(file) for file in files))
+        if 'payload' in groups:
+            self.step('payload-decoder', 'node', '--test', '--test-name-pattern=strict decoder',
+                      str(INSTALLER_TESTS / 'payload.test.mjs'))
+        if 'installer' in groups:
+            if self.step('fixture-manifest', 'node', 'tools/installer/update-manifest.mjs'):
+                files = (sorted(INSTALLER_TESTS / file.name for file in self.root.glob(f'{INSTALLER_TESTS.as_posix()}/*.test.mjs')
+                                if file.name not in FROZEN_TESTS)
+                         if ci else [INSTALLER_TESTS / f'{name}.test.mjs' for name in ('install', 'resource-workspace')])
+                self.installer('installer', files)
+        elif 'skills' in groups:
+            self.installer('skill-distribution', [INSTALLER_TESTS / f'{name}.test.mjs' for name in SKILL_TESTS])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='mode', required=True)
+    commands.add_parser('pre-push').add_argument('remote')
+    commands.add_parser('ci').add_argument('--base')
+    commands.add_parser('release')
+    args = parser.parse_args()
+    if args.mode == 'pre-push':
+        failed = False
+        for oid, paths in find_push_tips(sys.stdin, args.remote).items():
+            groups = selected_groups(paths)
+            print(f'{oid}: selected checks: {", ".join(sorted(groups)) or "none"}', flush=True)
+            if not groups:
+                continue
+            directory = run_directory(bool(groups & {'installer', 'skills', 'openspec'}))
+            run = Run(directory, checkout_fixture(oid, directory))
+            run.groups(groups)
+            failed |= run.failed
+        return failed
+
+    directory = run_directory(require_root=True)
+    root = Path.cwd()
+    run = Run(directory, root)
+    if args.mode == 'release':
+        run.step('frozen-manifest', *PYTHON, 'tools/validate_package.py', '.')
+        run.installer('frozen-payload', [INSTALLER_TESTS / name for name in sorted(FROZEN_TESTS)])
+    else:
+        base = ['--base', args.base] if args.base else []
+        run.step('index', *PYTHON, 'tools/workflow/check_source.py', '--all', *base, git_env=True)
+        # Source installer tests need a matching test manifest. Build it in the
+        # exported fixture only; the checked-in outputs are reserved for release.
+        run.root = checkout_fixture('HEAD', directory)
+        run.groups(CI_GROUPS, ci=True)
+    return run.failed
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

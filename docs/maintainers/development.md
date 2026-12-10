@@ -6,7 +6,7 @@
 
 | 位置 | 用途 |
 | --- | --- |
-| `skills/` | 20 项技能，保留 SKILL.md、agents/openai.yaml、references、NOTICE 与 LICENSE 的发现/依赖布局 |
+| `skills/` | 技能目录以[当前发行清单](../../MANIFEST.json)为准，保留 SKILL.md、agents/openai.yaml、references、NOTICE 与 LICENSE 的发现/依赖布局 |
 | `tools/installer/`、`installer.mjs`、`bin/` | 安装、打包与项目内运行入口 |
 | `tools/openspec/` | 固定 CLI 来源、构建和补丁；[来源与构建说明](../../tools/openspec/README.md) |
 | `docs/user/` | 安装、能力/场景与可选方法；中文主手册/离线 HTML/图源为兼容现有脚本保留在 docs 根 |
@@ -15,11 +15,19 @@
 
 [生命周期契约](SPEC-LIFECYCLE.md)与[旧状态迁移](../../MIGRATION.md)保留原基线版本标识，描述 FF 原生门禁和兼容边界；已安装项目业务入口用 `.forgeflow/ff-spec.mjs`，源码构建入口用 `tools/openspec/ff-spec.mjs`。不要把迁移文档的旧版本号当当前包版本。
 
-ROUTING、根 CHANGE-MAP 和 tools/openspec/README 同样保留来源/实验基线标识；ROUTING 的历史十二个工作流职责加七项可选方法为19技能；独立ff-diagram加入后当前为20技能。当前安装入口和验证边界以[安装页](../user/install.md)为准，不能用这些旧版本标识覆盖当前包事实。
+ROUTING、根 CHANGE-MAP 和 tools/openspec/README 保留来源及实验基线标识。ROUTING 记录历史十二个工作流职责加七项可选方法，ff-diagram 加入时为 20 项。当前技能以[发行清单](../../MANIFEST.json)为准，安装入口和验证边界见[安装页](../user/install.md)。
 
 Codex Goal 隔离候选的唯一契约是 [CODEX-GOAL-BRIDGE.md](CODEX-GOAL-BRIDGE.md)。五个接入技能中的 `references/goal-bridge.md` 必须与它逐字节相同且由各自 SKILL 条件路由；安装后不依赖仓库文档路径。旧工作流技能 metadata 沿用包版本；独立元能力版本按 skill-versions.json 显式登记并与该技能 metadata 核对，原 CLI 固定版本不变；原生实验和模拟行为不能互相替代。候选冻结后若再改源文件，须重新打包、核对哈希并重做受影响验证，不能改签既有安装证据。
 
 ## 验证入口
+
+### 日常提交、推送和 PR
+
+本仓库的钩子由维护者显式运行 `git config core.hooksPath .githooks` 启用。对于链接的 Git worktree，这条配置在同一仓库的工作区之间共享。只在当前命令验证时可用 `git -c core.hooksPath=.githooks commit ...` 或 `git -c core.hooksPath=.githooks push ...`。钩子需要 Python 3.11 或更新版本，推送选测还使用 Node 和现有静态验证依赖 PyYAML。
+
+- 提交前运行 `python -B -X utf8 tools/workflow/check_source.py`，从 Git 索引核对共享技能副本和受影响的本地文件链接。改名和删除会同时检查指向旧路径的引用。普通源码编辑可先提交，发布包在冻结时统一更新。
+- 推送前按各分支实际推出的提交选择测试。改 `tools/review/` 会跑审核程序测试，改 `skills/ff-review/` 会跑技能正文和分发检查。测试从待推提交导出到独立目录，安装相关选测需要先设置下方的 `FF_TEST_ROOT`。运行输出给出测试目录、退出码和耗时。
+- PR 使用 GitHub Actions 的 Windows 干净检出运行 `python -B -X utf8 tools/workflow/repo_checks.py ci --base 'HEAD^1'`。在本地直验单个提交时可用 `--base HEAD^`。CI 的安装检查只更新临时源码副本中的测试清单。权限不足的符号链接和依赖完整原生构建的适用测试会显示 SKIP。钩子可跳过，PR 以 Actions 回执为准。
 
 在已核对源码根目录运行。Python 使用 UTF-8；临时目录、覆盖率、缓存与测试回执放源码外的项目内交接目录，避免写进 payload。installer 测试夹具统一放预先创建、绝对路径且无 symlink 祖先的 `FF_TEST_ROOT`，不再回落系统 temp。不要删除整个共享根目录。用下述 wrapper 只收尾本次创建的目录，默认预览；资源归属、失败现场、证据和备份边界见 [测试资源生命周期](TEST-RESOURCES.md)。
 
@@ -28,15 +36,14 @@ Codex Goal 隔离候选的唯一契约是 [CODEX-GOAL-BRIDGE.md](CODEX-GOAL-BRID
 $ffChecks = 'E:\github\ForgeFlowSKill\_verification\local-package-checks'
 New-Item -ItemType Directory -Path $ffChecks -Force | Out-Null
 $env:FF_TEST_ROOT = $ffChecks
-python -X utf8 tools/validate_package.py .
-python -X utf8 tools/test_validate_package.py .
+python -B -X utf8 tools/validate_package.py . --source
 python -X utf8 -m unittest discover -s tools/workflow -p "test_*.py" -v
 node tools/installer/test-workspace.mjs
 # 核对测试范围且仅需成功后回收临时夹具时，显式选择：
 # node tools/installer/test-workspace.mjs --clean-success
 node --test tools/review/ff-reviewer.test.mjs
 python -X utf8 docs/build_manual_html.py
-python -X utf8 docs/check_guide.py
+python -X utf8 docs/check_guide.py --check
 ```
 
 wrapper 未传文件时会枚举 installer 的 `.test.mjs`，不依赖 PowerShell 展开 glob；指定子集时传实际文件路径，例如 `node tools/installer/test-workspace.mjs --clean-success -- tools/installer/tests/resource-workspace.test.mjs`。按改动选择检查，别为文档调整重跑无关业务。Windows symlink 权限不足要记 SKIP/NOT_RUN，不能变为 PASS；失败现场保留。缺少同版函数复杂度/覆盖率时标 NOT_MEASURED，CRAP 硬上限50、目标约10。
@@ -47,9 +54,9 @@ wrapper 未传文件时会枚举 installer 的 `.test.mjs`，不依赖 PowerShel
 
 修改中文主手册后重新生成 HTML 并运行 guide 检查。不移动手册、docs脚本或图源以打断已有 `iterations/0.9/ui_capture.py` 路径；旧截图仍属于原冻结源码，本次 HTML 改动不能继承旧视觉验收。
 
-维护者显式执行 `python -X utf8 tools/installer/pack-release.py` 重新生成 MANIFEST/payload/校验文件，不能只改文档而留下旧包。脚本不由 npm 生命周期自动运行。清单枚举对目录和文件统一应用排除规则，既过滤 `.git` 目录也过滤 worktree 的 `.git` 指针文件；仍应从不含构建缓存的干净源码导出打包，并核对文件清单，不修改源或绕过验证。
+冻结发行候选时，在干净源码导出中显式执行 `python -X utf8 tools/installer/pack-release.py`，生成 MANIFEST、payload 和校验文件。接着运行 `python -B -X utf8 tools/workflow/repo_checks.py release`，核对源码清单、真实 tar、校验和与安装后的包边界。`python -X utf8 tools/test_validate_package.py .` 可在同一冻结副本运行结构与完整性的反例回归。清单生成及校验排除 `.git`、`.githooks`、`.github` 等维护路径。钩子和 Actions 配置随源码维护，用户项目安装包中没有这两类目录。
 
-新包核对版本、21技能、全部 manifest 文件、tar 条目/校验和、相对链接和实际安装入口。full需要固定依赖网络，失败保留原始结果；可分别报告 skills-only 的限域验证，不将其说成 full READY。主分支合并、版本发布和生产操作各需相应授权。
+新包核对版本、发行清单中的技能、全部 manifest 文件、tar 条目、校验和、相对链接和实际安装入口。full 需要下载固定依赖，发版前按下文单独验证。主分支合并、版本发布和生产操作各需相应授权。
 
 0.9.2-goal.1 暴露了实际的提交前打包缺陷：工作区 CRLF 字节进入 manifest，但 Git 按 `.gitattributes` 提交为 LF，检出后完整性失效。0.9.2-goal.2 在保留原候选与回执后用 `write_bytes` 修正预期文本字节并重新冻结。打包前对清单文件比较 `git hash-object --path=<相对路径> <文件>` 与 `git hash-object --no-filters <文件>`，必须一致；再生成并复核 manifest/payload，不能把换行警告当无害。已有 `-text` 原始证据保持原字节，不批量归一化历史记录，也不通过改属性隐藏差异。
 

@@ -32,7 +32,12 @@ export function atomic(file, data) {
 }
 export const json = (p, data) => atomic(p, JSON.stringify(data, null, 2) + '\n');
 // skip() runs before recursion so excluded build caches (which may contain non-regular entries) are never walked.
-export function regularFiles(root, prefix = '', skip = name => name.split('/').includes('__pycache__') || name === '.git' || name.startsWith('.git/') || name === 'tools/openspec/.build' || name.startsWith('tools/openspec/.build/') || name === 'tools/openspec/.bootstrap' || name.startsWith('tools/openspec/.bootstrap/') || name === 'evidence/installer-coverage-raw' || name.startsWith('evidence/installer-coverage-raw/')) {
+const excludedTrees = ['.git', '.githooks', '.github', 'tools/openspec/.build', 'tools/openspec/.bootstrap', 'evidence/installer-coverage-raw'];
+function excludedSource(name) {
+  return name.split('/').includes('__pycache__') ||
+    excludedTrees.some(tree => name === tree || name.startsWith(tree + '/'));
+}
+export function regularFiles(root, prefix = '', skip = excludedSource) {
   const result = [];
   for (const entry of fs.readdirSync(path.join(root, prefix), { withFileTypes: true })) {
     const name = prefix ? `${prefix}/${entry.name}` : entry.name;

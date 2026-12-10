@@ -1,6 +1,10 @@
 from pathlib import Path
 import xml.etree.ElementTree as E
+import argparse
 import json,re
+parser=argparse.ArgumentParser()
+parser.add_argument('--check',action='store_true',help='verify the existing guide report without writing')
+args=parser.parse_args()
 p=Path(__file__).parent
 out={'version':json.loads((p.parent/'package.json').read_text())['version']}
 for svg in sorted((p/'diagrams').glob('*.svg')):
@@ -20,4 +24,11 @@ skills=['intake','grill','spec','design','prove','plan','implement','review','de
 assert all('| ff-'+x+' |' in md for x in skills)
 out['guide']={'workflow_skill_table_entries':12,'package_skill_directories':len(list((p.parent/'skills').glob('*/SKILL.md'))),'internal_navigation_targets':len(anchors),'local_image_links_valid':len(local),'host_command_registration':'NOT_TESTED'}
 out['rendering']='PNG deterministic Pillow rendering from SVG elements; visual inspection scope is recorded per iteration. No host integration tested.'
-(p/'guide-qa.json').write_bytes(json.dumps(out,ensure_ascii=False,indent=2).encode('utf-8'));print(json.dumps(out,ensure_ascii=False,indent=2))
+report=p/'guide-qa.json'
+data=json.dumps(out,ensure_ascii=False,indent=2)
+if args.check:
+ if report.read_text(encoding='utf-8')!=data:
+  raise SystemExit('docs/guide-qa.json is stale; run python -X utf8 docs/check_guide.py')
+else:
+ report.write_bytes(data.encode('utf-8'))
+print(data)

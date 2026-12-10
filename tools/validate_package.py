@@ -6,14 +6,17 @@ from pathlib import Path
 import re
 import sys
 import yaml
+from workflow.check_source import local_links
 
 def is_deliverable(path, root):
     parts = path.relative_to(root).parts
+    if parts and parts[0] in {'.githooks', '.github'}:
+        return False
     if any(part in {".git", "__pycache__", ".pnpm-data", ".pnpm-cache", ".pnpm-store"} for part in parts):
         return False
     return parts[:3] not in {("tools", "openspec", ".build"), ("tools", "openspec", ".bootstrap")}
 
-def validate(root):
+def validate(root, *, frozen=True):
     expected_version=json.loads((root/'package.json').read_text(encoding='utf-8'))['version']
     errors=[]; checked={'skills':0,'local_links':0,'source_hashes':0,'manifest_files':0}
     def need(ok,msg):
@@ -44,10 +47,9 @@ def validate(root):
         need(25<=len(ui['short_description'])<=64,f'{folder.name}: UI description length')
         need('$'+folder.name in ui['default_prompt'],f'{folder.name}: UI prompt invocation')
         for file in folder.rglob('*.md'):
-            for link in re.findall(r'\[[^\]]+\]\(([^)]+)\)',file.read_text(encoding='utf-8')):
-                if '://' in link or link.startswith('#'): continue
+            for link, local_path in local_links(file.read_text(encoding='utf-8')):
                 checked['local_links']+=1
-                target=(file.parent/link.split('#')[0]).resolve()
+                target=(file.parent/local_path).resolve()
                 need(target.is_relative_to(folder.resolve()),f'{file}: external local dependency {link}')
                 need(target.is_file(),f'{file}: broken link {link}')
     need({p.name for p in skills.iterdir() if p.is_dir()}=={'ff-intake','ff-grill','ff-spec','ff-design','ff-prove','ff-plan','ff-implement','ff-review','ff-deliver','ff-diagnose','ff-tdd','ff-handoff','ff-research','ff-retro','ff-writing-fragments','ff-writing-shape','ff-writing-beats','ff-architecture-review','ff-architecture-derive','ff-diagram','ff-writing-document'},'expected twelve baseline plus nine optional skills')
@@ -65,20 +67,29 @@ def validate(root):
         p=root/entry['path'];checked['source_hashes']+=1
         need(p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest()==entry['sha256'],f'source changed: {p}')
     manifest=root/'MANIFEST.json'
-    if manifest.exists():
+    if frozen and manifest.exists():
         manifest_data=json.loads(manifest.read_text(encoding='utf-8'))
         need(manifest_data.get('version')==expected_version,'manifest version mismatch')
         listed=manifest_data['files']
         actual={p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file() and p!=manifest and p.name not in {'forgeflow-payload.tgz','forgeflow-payload.sha256'} and is_deliverable(p, root)}
         need(actual==set(listed),'manifest file set mismatch')
+        for rel in sorted(set(listed) - actual):
+            errors.append(f'manifest lists missing or excluded path: {rel}')
+        for rel in sorted(actual - set(listed)):
+            errors.append(f'manifest is missing source path: {rel}')
         for rel, expected in listed.items():
             p=root/rel;checked['manifest_files']+=1
             need(p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest()==expected,f'manifest mismatch: {rel}')
-    else: errors.append('MANIFEST.json missing')
-    return {'kind':'static-package-validation','checks':checked,'errors':errors,'passed':not errors,'limits':'Not a behavioral test, installer, license clearance or T3 integration test.'}
+    elif frozen: errors.append('MANIFEST.json missing')
+    return {'kind':'static-package-validation' if frozen else 'static-source-validation','checks':checked,'errors':errors,'passed':not errors,'limits':'Static checks only.'}
 
 if __name__=='__main__':
-    try: result=validate(Path(sys.argv[1]).resolve())
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('root', type=Path)
+    parser.add_argument('--source', action='store_true', help='check source without requiring a fresh frozen manifest')
+    args = parser.parse_args()
+    try: result=validate(args.root.resolve(), frozen=not args.source)
     except Exception as exc: result={'kind':'static-package-validation','passed':False,'errors':[str(exc)]}
     print(json.dumps(result,ensure_ascii=False,indent=2))
     sys.exit(0 if result['passed'] else 1)
