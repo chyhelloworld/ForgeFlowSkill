@@ -98,7 +98,10 @@ class Run:
         self.env = os.environ.copy()
         for name in git('rev-parse', '--local-env-vars').decode('ascii').splitlines():
             self.env.pop(name, None)
-        self.env.update({name: str(directory) for name in ('FF_TEST_ROOT', 'TMP', 'TEMP', 'TMPDIR')})
+        self.scratch = directory / 'temp'
+        self.scratch.mkdir()
+        self.env.update({name: str(self.scratch) for name in ('TMP', 'TEMP', 'TMPDIR')})
+        self.env['FF_TEST_ROOT'] = str(directory)
         self.env.update(PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1')
 
     def step(self, label, *command, git_env=False):
@@ -137,7 +140,9 @@ class Run:
             self.step('codegraph', *PYTHON, '-m', 'unittest', 'discover', '-s', 'tools/codegraph', '-p', 'test_*.py', '-v')
         if 'dsh' in groups:
             files = sorted(self.root.glob('dsh-plugin/tests/*.test.mjs'))
-            if files:
+            # The DSH fixture discovers projects through ancestors. Keep an
+            # installed ForgeFlow in the maintainer's parent folder out of it.
+            if files and self.step('dsh-fixture', 'git', 'init', '-q', str(self.scratch)):
                 self.step('dsh', 'node', '--test', *(str(file) for file in files))
         if 'payload' in groups:
             self.step('payload-decoder', 'node', '--test', '--test-name-pattern=strict decoder',
