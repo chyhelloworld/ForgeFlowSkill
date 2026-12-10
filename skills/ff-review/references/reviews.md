@@ -38,6 +38,13 @@
 
 每类给结论（PASS / FAIL / 待验证 / 有理由的 N/A）、版本/范围、证据、重要缺口与下一步，可三行完成。关键未知不能判通过，也不能平均三类结论抵消主流程失败。缺少本轮适用的需求验收或真实主流程证据时，目标/主要流程判“待验证”并说明缺口。NOT_MEASURED 是计量状态，不能自动代表整类通过或失败。技术通过、用户接受、合并和发布分别判断。
 
+### 关键路径失败的证据
+
+- **错误被吞掉**：从失败点追到调用者、用户提示、返回值和最终数据。例：关键写入抛出 ENOSPC，保存函数用空 `catch` 后仍返回「保存成功」，原记录也没有更新。给出触发输入、失败点、成功返回的位置和实际未写入的事实，用已跑探针或足以证明这条路径的代码与契约支持发现。
+- **错误文案决定行为**：检查文案是否参与重试、恢复或错误分类。例：权限拒绝的稳定代码是 EACCES，按 `error.message.includes('Access denied')` 分类，在本地化文案下错误进入重试。用同一错误代码、不同文案核对分支和后果。正常反例按 EACCES 处理拒绝，保留原文案供诊断和展示，两种语言得到同一处理结果。
+
+先核实上游承诺、受影响的用户路径以及结果。关键保存虚报成功或受影响恢复确有错误时可以阻断；证据薄弱时标待验证并指出所需探针。按已约定范围处理可选步骤、且向调用者呈现降级状态的捕获分支可按正常路径验收。代码中的 `catch` 或文案匹配本身只提供定位线索。
+
 ## 外部审查后端（可选）
 
 项目有 `openspec/ff-review.json` 且 `enabled` 不为 false 时，独立审查优先用已安装的 `.forgeflow/ff-reviewer.mjs`，而不是临时起子代理：先 `check --json` 看配置、后端可执行文件和认证提示，再 `run --brief <审查材料> --out <记录基名>`。配置字段 `backend`（codex|claude）、`model`、`reasoning`（codex: minimal/low/medium/high/xhigh；claude: low/medium/high/xhigh/max）、`enabled`、`timeoutSeconds`、`command`；环境变量 `FF_REVIEW_BACKEND/MODEL/REASONING/TIMEOUT_SECONDS/COMMAND` 和 run 参数可覆盖。run 写 `<out>.json`（含 L2、brief/config 哈希、命令、退出码、verdict/findings、usage、未验证项）、`<out>.md` 原始回答及 stdout/stderr；失败或超时仍保留记录并非零退出，不自动 fallback 到同模型自审，也不自动接受结论。

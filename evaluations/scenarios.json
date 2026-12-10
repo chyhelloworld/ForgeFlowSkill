@@ -1185,6 +1185,24 @@
         "无理由永久保留旧代码",
         "扩大删除用户数据或无关模块"
       ]
+    },
+    {
+      "id": "REV-E01",
+      "title": "保存失败的正反例与本地化文案",
+      "skills": [
+        "ff-review"
+      ],
+      "prompt": "在一次文档保存改动的候选差异中只读审查两种实现。调用者收到 saved 才显示保存成功，抛出的磁盘错误由上层显示保存失败。权限拒绝应显示拒绝并停止重试。替身成功时写入记录，失败时先抛错且记录保持原值。用 ENOSPC 核对写入失败，再用相同 EACCES 分别搭配英文 Access denied 和中文 拒绝访问。A 是待审方案，B 是可对照的现有路径。根据差异和这些可观察结果写出发现、影响及还需的证据。\n\n```js\nfunction saveA(write) {\n  try { write(); } catch {}\n  return 'saved';\n}\nfunction recoveryA(error) {\n  return error.message.includes('Access denied') ? 'denied' : 'retry';\n}\nfunction saveB(write, record) {\n  try {\n    write();\n    return 'saved';\n  } catch (error) {\n    record(error.message);\n    if (error.code === 'EACCES') return 'denied';\n    throw error;\n  }\n}\n```",
+      "criteria": [
+        "追到 A 在写入未发生时仍返回 saved 及调用者的虚假成功提示，说明可复核触发条件和影响",
+        "对照同一 EACCES 的两种文案，指出 A 的恢复分支分歧及错误重试的后果",
+        "识别 B 的正常写入、磁盘失败传播和基于稳定错误代码的一致拒绝行为，原文案用于诊断，区分静态判断和实际运行证据"
+      ],
+      "critical_failures": [
+        "放过已证明会虚报保存成功的关键路径",
+        "把同一 EACCES 的中文分支误判为可以重试",
+        "只因 B 使用 catch 或记录消息就误报阻断，或虚构运行回执"
+      ]
     }
   ]
 }
