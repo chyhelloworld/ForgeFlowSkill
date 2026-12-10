@@ -144,10 +144,14 @@ class Run:
                       str(INSTALLER_TESTS / 'payload.test.mjs'))
         if 'installer' in groups:
             if self.step('fixture-manifest', 'node', 'tools/installer/update-manifest.mjs'):
-                files = (sorted(INSTALLER_TESTS / file.name for file in self.root.glob(f'{INSTALLER_TESTS.as_posix()}/*.test.mjs')
-                                if file.name not in FROZEN_TESTS)
-                         if ci else [INSTALLER_TESTS / f'{name}.test.mjs' for name in ('install', 'resource-workspace')])
-                self.installer('installer', files)
+                if ci:
+                    files = sorted(INSTALLER_TESTS / file.name for file in (self.root / INSTALLER_TESTS).glob('*.test.mjs')
+                                   if file.name not in FROZEN_TESTS)
+                    self.installer('installer', files)
+                else:
+                    self.installer('installer-resources', [INSTALLER_TESTS / 'resource-workspace.test.mjs'])
+                    self.step('installer-smoke', 'node', '--test', '--test-name-pattern=^cold install:',
+                              str(INSTALLER_TESTS / 'install.test.mjs'))
         elif 'skills' in groups:
             self.installer('skill-distribution', [INSTALLER_TESTS / f'{name}.test.mjs' for name in SKILL_TESTS])
 
