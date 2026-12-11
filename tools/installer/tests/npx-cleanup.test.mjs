@@ -16,6 +16,8 @@ test('npx bootstrap removes its Unicode temporary source after success, reentry 
   assert.equal(installed.status, 0, installed.stderr);
   assert.equal(JSON.parse(installed.stdout).status, 'INSTALLED_SKILLS_ONLY_GATES_BLOCKED');
   assert.deepEqual(temporary(), []);
+  assert.deepEqual(fs.readdirSync(project, { recursive: true })
+    .filter(name => name.split(path.sep).some(part => ['.githooks', '.github'].includes(part))), []);
   const unchanged = invoke(['install', '--host', 'codex', '--mode', 'skills-only']);
   assert.equal(unchanged.status, 0, unchanged.stderr);
   assert.equal(JSON.parse(unchanged.stdout).status, 'UNCHANGED');

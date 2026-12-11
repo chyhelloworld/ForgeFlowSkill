@@ -89,6 +89,11 @@ test('manifest enumeration excludes both Git worktree pointer files and Git dire
   fs.writeFileSync(path.join(source, '.git', 'config'), 'private');
   assert.deepEqual(regularFiles(source), ['keep.txt']);
   assert.deepEqual(regularFiles(source, '', name => name === '.git' || name === 'keep.txt'), []);
+  for (const name of ['.githooks', '.github']) {
+    fs.mkdirSync(path.join(source, name));
+    fs.writeFileSync(path.join(source, name, 'maintenance-only'), 'not shipped');
+  }
+  assert.deepEqual(regularFiles(source), ['keep.txt']);
 });
 
 test('directory replacement during traversal is detected before deleting external children', t => {

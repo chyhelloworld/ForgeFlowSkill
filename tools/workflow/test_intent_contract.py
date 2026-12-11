@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import re
 import unittest
+from check_source import reporting_rule
 
 ROOT = Path(__file__).resolve().parents[2]
 ROLES = ('grill', 'intake', 'spec', 'plan', 'design', 'prove', 'implement', 'review', 'deliver', 'handoff')
@@ -19,17 +20,14 @@ class IntentDistributionTests(unittest.TestCase):
 
     def test_reporting_rule_is_in_every_independent_skill_entry(self):
         # Distribution only: matching prose is not proof of model behavior.
-        source = (ROOT / 'docs/maintainers/INTENT-LOOP.md').read_text(encoding='utf-8')
-        heading = '## 具体汇报\n\n'
-        self.assertTrue(heading in source, 'shared source lacks the concrete-reporting section')
-        rule = source.split(heading, 1)[1].split('\n\n', 1)[0]
+        rule = reporting_rule((ROOT / 'docs/maintainers/INTENT-LOOP.md').read_bytes())
+        self.assertTrue(rule, 'shared source lacks a unique concrete-reporting section')
         folders = sorted((ROOT / 'skills').iterdir())
         self.assertEqual(len(folders), 21)
         for folder in folders:
             with self.subTest(skill=folder.name):
-                entry = (folder / 'SKILL.md').read_text(encoding='utf-8')
-                self.assertEqual(entry.count(heading), 1)
-                self.assertEqual(entry.split(heading, 1)[1].split('\n\n', 1)[0], rule)
+                entry = folder / 'SKILL.md'
+                self.assertEqual(reporting_rule(entry.read_bytes()), rule, str(entry.relative_to(ROOT)))
 
     def test_feedback_is_available_at_completion_interruption_and_retro(self):
         source = (ROOT / 'docs/maintainers/USE-FEEDBACK.md').read_bytes()
