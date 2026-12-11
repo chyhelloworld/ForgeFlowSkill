@@ -1,4 +1,5 @@
 """Test the same Git-index entry used by the hook and Windows CI."""
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -94,6 +95,27 @@ class SourceChecks(unittest.TestCase):
 
     def test_example_policy_selects_its_contract(self):
         self.assertEqual(selected_groups(['templates/ff-policy.example.json']), {'docs', 'policy-template'})
+
+    def test_pre_push_rejects_missing_fixture_root_before_creating_a_workspace(self):
+        self.write('tools/openspec/example.md', 'Test a real OpenSpec path change.\n')
+        self.git('add', '--', 'tools/openspec/example.md')
+        self.commit('select OpenSpec checks')
+        tip = self.git('rev-parse', 'HEAD').stdout.decode('ascii').strip()
+        base = self.git('rev-parse', 'HEAD^').stdout.decode('ascii').strip()
+        refs = f'{tip} {tip} refs/heads/example {base}\n'
+
+        with tempfile.TemporaryDirectory(prefix='ff-pre-push-temp-') as system_temp:
+            env = {**os.environ, **dict.fromkeys(('TMP', 'TEMP', 'TMPDIR'), system_temp)}
+            env.pop('FF_TEST_ROOT', None)
+            result = subprocess.run(
+                [sys.executable, '-B', '-X', 'utf8', str(CHECK.with_name('repo_checks.py')), 'pre-push', 'origin'],
+                cwd=self.root, env=env, input=refs, capture_output=True, encoding='utf-8',
+            )
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn('selected checks: openspec', result.stdout)
+            self.assertIn('FF_TEST_ROOT', result.stderr)
+            self.assertEqual(list(Path(system_temp).iterdir()), [], result.stderr)
+            self.assertNotIn('Traceback', result.stderr)
 
 
 if __name__ == '__main__':
