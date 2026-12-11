@@ -105,6 +105,27 @@ test('project move remains bound locally and official openspec never invoked', (
   const result = spawnSync(process.execPath, [path.join(moved, '.forgeflow/ff-spec.mjs'), '--help'], { cwd: moved, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
   assert.match(result.stderr, /BLOCKED: skills-only/); assert.equal(fs.existsSync(marker), false);
 });
+test('installed launcher reports the selected project and a same-version manifest mismatch', () => {
+  const launcher = setup();
+  const selected = project();
+  const expected = loadState(launcher);
+  install(selected, fixture(expected.version), options);
+  const actual = loadState(selected);
+  assert.notEqual(expected.sourceHash, actual.sourceHash);
+  const nested = path.join(selected, 'nested');
+  fs.mkdirSync(nested);
+  const before = inventory(selected);
+  const result = spawnSync(process.execPath, [path.join(launcher, '.forgeflow/ff-spec.mjs'), '--version'],
+    { cwd: nested, encoding: 'utf8' });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /BLOCKED: launcher binding mismatch/);
+  assert.ok(result.stderr.includes(`Project: ${selected}`), result.stderr);
+  assert.ok(result.stderr.includes(`Version: expected ${expected.version}, actual ${actual.version}`), result.stderr);
+  assert.ok(result.stderr.includes(`Source manifest SHA-256 (differs): expected ${expected.sourceHash}, actual ${actual.sourceHash}`), result.stderr);
+  assert.equal(result.stdout, '');
+  assert.deepEqual(inventory(selected), before);
+  assert.equal(fs.existsSync(path.join(selected, '.forgeflow/install/local-home')), false);
+});
 test('CLI arguments, full build consent, uninstalled doctor and lock checks', () => {
   assert.throws(() => parse([]), /Usage/); assert.throws(() => parse(['install', '--project', 'x']), /Explicit/);
   assert.throws(() => parse(['install', '--project', 'x', '--project', 'y']), /duplicate/);

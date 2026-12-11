@@ -65,7 +65,17 @@ export function validateRuntime(project, expected, args = []) {
   assertIdle(project);
   const state = loadState(project);
   if (!state) fail('Not installed');
-  if (state.version !== expected.version || state.sourceHash !== expected.hash) throw new Error('BLOCKED: launcher binding mismatch');
+  const versionMismatch = state.version !== expected.version;
+  const manifestMismatch = state.sourceHash !== expected.hash;
+  if (versionMismatch || manifestMismatch) {
+    throw new Error([
+      'BLOCKED: launcher binding mismatch',
+      `Project: ${project}`,
+      `Version${versionMismatch ? ' (differs)' : ''}: expected ${expected.version}, actual ${state.version}`,
+      `Source manifest SHA-256${manifestMismatch ? ' (differs)' : ''}: expected ${expected.hash}, actual ${state.sourceHash}`,
+      'Run the launcher installed in this project, or switch to a project that matches this launcher.',
+    ].join('\n'));
+  }
   if (state.mode !== 'full' && !isGoalQuery(args)) throw new Error('BLOCKED: skills-only; FF gates unavailable. Reinstall full with --build.');
   return checkRelease(project, state, 'runtime integrity mismatch');
 }
