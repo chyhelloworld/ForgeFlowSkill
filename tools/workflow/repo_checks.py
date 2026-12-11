@@ -1,5 +1,6 @@
 """Run ForgeFlow repository checks on the commit being pushed or a clean CI checkout."""
 import argparse
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -68,7 +69,19 @@ def find_push_tips(refs, remote):
 
 def require_fixture_root():
     if not os.environ.get('FF_TEST_ROOT'):
-        raise ValueError('Create an absolute, non-symlink FF_TEST_ROOT outside the source checkout.')
+        raise SystemExit('BLOCKED: Set FF_TEST_ROOT to an existing absolute, non-symlink directory outside the source checkout and retry.')
+
+
+def pre_push_plan(refs, remote):
+    plan = {}
+    for oid, paths in find_push_tips(refs, remote).items():
+        groups = sorted(selected_groups(paths))
+        print(f'{oid}: selected checks: {", ".join(groups) or "none"}', flush=True)
+        if groups:
+            plan[oid] = groups
+    if any('installer' in groups or 'openspec' in groups for groups in plan.values()):
+        require_fixture_root()
+    return plan
 
 
 def checkout_fixture(commit, directory):
@@ -174,21 +187,21 @@ def main():
     commands.add_parser('release')
     args = parser.parse_args()
     if args.workspace is None:
+        if args.mode == 'pre-push':
+            # Forward the checks selected from Git's refs through the workspace wrapper.
+            selected = json.dumps(pre_push_plan(sys.stdin, args.remote)).encode('utf-8')
+        else:
+            require_fixture_root()
+            selected = None
         wrapper = Path(__file__).with_name('repo_workspace.mjs')
-        return subprocess.run(['node', str(wrapper), sys.executable, *sys.argv[1:]]).returncode
+        return subprocess.run(['node', str(wrapper), sys.executable, *sys.argv[1:]], input=selected).returncode
     workspace = args.workspace
     logs = workspace.parent
     if not logs.name.startswith('ff-repo-checks-') or not (workspace / '.ff-test-owner.json').is_file():
         parser.error('Expected the owned workspace created by the repository test runner.')
     if args.mode == 'pre-push':
         failed = False
-        for oid, paths in find_push_tips(sys.stdin, args.remote).items():
-            groups = selected_groups(paths)
-            print(f'{oid}: selected checks: {", ".join(sorted(groups)) or "none"}', flush=True)
-            if not groups:
-                continue
-            if groups & {'installer', 'openspec'}:
-                require_fixture_root()
+        for oid, groups in json.load(sys.stdin).items():
             directory = workspace / oid
             directory.mkdir()
             run = Run(directory, checkout_fixture(oid, directory), logs, f'{oid[:12]}-')
@@ -196,7 +209,6 @@ def main():
             failed |= run.failed
         return failed
 
-    require_fixture_root()
     root = Path.cwd()
     run = Run(workspace, root, logs)
     if args.mode == 'release':

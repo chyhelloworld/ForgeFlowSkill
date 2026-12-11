@@ -124,6 +124,8 @@ flowchart LR
 
 ## 重入、回滚与恢复
 
+启动器报 `launcher binding mismatch` 时，`Project` 是从当前目录选中的安装根。`expected` 来自启动器，`actual` 来自该项目的安装状态。`(differs)` 标出不同项。可在该项目从它自己的 `.forgeflow/ff-spec.mjs` 启动，或切到与当前启动器匹配的项目。
+
 同一 host/mode/manifest 可返回 `UNCHANGED`；同版本号不同包哈希不代表相同安装。已有安装先盘点并保存用户修改，不手工覆盖技能目录。维护命令从已核对源码运行，`$Project` 为实际目标项目：
 
 ```powershell
