@@ -1,0 +1,39 @@
+name: ForgeFlow checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows source checks
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install static validator dependency
+        run: python -m pip install PyYAML==6.0.2
+      - name: Check clean PR merge checkout
+        shell: pwsh
+        run: |
+          $env:FF_TEST_ROOT = Join-Path $env:RUNNER_TEMP 'ff'
+          New-Item -ItemType Directory -Path $env:FF_TEST_ROOT | Out-Null
+          python -B -X utf8 tools/workflow/repo_checks.py ci --base 'HEAD^1'
+      - name: Retain check logs after failures
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: forgeflow-check-logs
+          path: '${{ runner.temp }}/ff/ff-repo-checks-*/*.log'
+          if-no-files-found: ignore

@@ -1,6 +1,7 @@
 // Distribution contract only: not a native Codex/DSH session test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { skillPayload } from '../source.mjs';
@@ -21,5 +22,18 @@ test('every activated host skill carries four-layer guidance without a reference
       assert.match(entry, /目标不清或实质变化才补确认/);
       assert.equal(entry.includes('## 宿主协作（DSH）'), host === 'dsh');
     }
+  }
+});
+
+test('ff-review distributes the discoverable checkup entry and its optional reference', () => {
+  const reference = 'references/project-checkup.md';
+  const expected = fs.readFileSync(path.join(source, 'skills/ff-review', reference));
+  for (const host of ['codex', 'claude', 'dsh']) {
+    const payload = skillPayload(source, pin, host);
+    const entry = `${hostBase(host)}/ff-review/`;
+    const skill = payload[`${entry}SKILL.md`].toString();
+    assert.match(skill, /^description:.*体检这个项目/m, host);
+    assert.ok(skill.includes(`](${reference})`), host);
+    assert.deepEqual(payload[`${entry}${reference}`], expected, host);
   }
 });

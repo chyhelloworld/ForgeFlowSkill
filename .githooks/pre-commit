@@ -1,0 +1,2 @@
+#!/bin/sh
+exec python -B -X utf8 tools/workflow/check_source.py

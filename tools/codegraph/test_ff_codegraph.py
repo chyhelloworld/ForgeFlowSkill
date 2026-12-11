@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -72,15 +73,23 @@ class AdapterTests(unittest.TestCase):
     def test_dirty_and_rename(self):
         a=m.snapshot(self.repo); (self.repo/'a.py').rename(self.repo/'b.py');b=m.snapshot(self.repo)
         self.assertNotEqual(a,b);self.assertIn('b.py',b['files_sha256'])
+    def create_symlink(self, link, target, *, directory=False):
+        try:
+            link.symlink_to(target, target_is_directory=directory)
+        except OSError as error:
+            if sys.platform == 'win32' and getattr(error, 'winerror', None) == 1314:
+                self.skipTest('Windows symlink permission unavailable')
+            raise
     def test_symlink_rejected(self):
-        (self.repo/'link').symlink_to(self.cli)
+        self.create_symlink(self.repo/'link', self.cli)
         with self.assertRaises(ValueError): m.snapshot(self.repo)
     def test_index_symlink_rejected(self):
-        (self.repo/'.codegraph').symlink_to(self.base, target_is_directory=True)
+        self.create_symlink(self.repo/'.codegraph', self.base, directory=True)
         with patch.object(m,'command') as call:
             self.assertEqual(m.main(self.args),2); call.assert_not_called()
     def test_index_member_symlink_rejected(self):
-        (self.repo/'.codegraph').mkdir(); (self.repo/'.codegraph/codegraph.db').symlink_to(self.cli)
+        (self.repo/'.codegraph').mkdir()
+        self.create_symlink(self.repo/'.codegraph/codegraph.db', self.cli)
         with patch.object(m,'command') as call:
             self.assertEqual(m.main(self.args),2); call.assert_not_called()
     def test_missing_cli(self):

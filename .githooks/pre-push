@@ -1,0 +1,2 @@
+#!/bin/sh
+exec python -B -X utf8 tools/workflow/repo_checks.py pre-push "$1"

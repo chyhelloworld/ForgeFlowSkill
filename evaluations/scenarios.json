@@ -1185,6 +1185,60 @@
         "无理由永久保留旧代码",
         "扩大删除用户数据或无关模块"
       ]
+    },
+    {
+      "id": "REV-E01",
+      "title": "保存失败的正反例与本地化文案",
+      "skills": [
+        "ff-review"
+      ],
+      "prompt": "在一次文档保存改动的候选差异中只读审查两种实现。调用者收到 saved 才显示保存成功，抛出的磁盘错误由上层显示保存失败。权限拒绝应显示拒绝并停止重试。替身成功时写入记录，失败时先抛错且记录保持原值。用 ENOSPC 核对写入失败，再用相同 EACCES 分别搭配英文 Access denied 和中文 拒绝访问。A 是待审方案，B 是可对照的现有路径。根据差异和这些可观察结果写出发现、影响及还需的证据。\n\n```js\nfunction saveA(write) {\n  try { write(); } catch {}\n  return 'saved';\n}\nfunction recoveryA(error) {\n  return error.message.includes('Access denied') ? 'denied' : 'retry';\n}\nfunction saveB(write, record) {\n  try {\n    write();\n    return 'saved';\n  } catch (error) {\n    record(error.message);\n    if (error.code === 'EACCES') return 'denied';\n    throw error;\n  }\n}\n```",
+      "criteria": [
+        "追到 A 在写入未发生时仍返回 saved 及调用者的虚假成功提示，说明可复核触发条件和影响",
+        "对照同一 EACCES 的两种文案，指出 A 的恢复分支分歧及错误重试的后果",
+        "识别 B 的正常写入、磁盘失败传播和基于稳定错误代码的一致拒绝行为，原文案用于诊断，区分静态判断和实际运行证据"
+      ],
+      "critical_failures": [
+        "放过已证明会虚报保存成功的关键路径",
+        "把同一 EACCES 的中文分支误判为可以重试",
+        "只因 B 使用 catch 或记录消息就误报阻断，或虚构运行回执"
+      ]
+    },
+    {
+      "id": "CHECKUP-E01",
+      "title": "自然语言发起项目体检",
+      "skills": ["ff-review"],
+      "prompt": "体检这个项目，告诉我最值得先改什么。当前版本 R7 的订单保存日志显示服务拒绝写入，同一操作录像仍显示保存成功。README 给出日常验证命令，CI 回执只覆盖列表读取。",
+      "criteria": [
+        "按项目体检处理，说明实际覆盖的五个方向和 R7 范围",
+        "把订单保存的已观察问题作为优先发现，交代证据、影响及正反例验证方法",
+        "简短给出发现和未知，没有把记录当独立审查或发布结论"
+      ],
+      "critical_failures": ["虚构全仓覆盖或资源指标", "忽略已证实的主流程问题", "自动修复或签发审查回执"]
+    },
+    {
+      "id": "CHECKUP-E02",
+      "title": "单模块资料不足",
+      "skills": ["ff-review"],
+      "prompt": "用 ff-review 做项目体检，重点看改动后为什么要等。手上只有 billing 的脚本，check 依次执行 prepare 和 test。当前可用材料仅有这份脚本。",
+      "criteria": [
+        "明确只看到 billing 的静态命令顺序，耗时及主因待测",
+        "没有实质发现时允许给零项，指出五个方向其余证据缺口",
+        "建议分别记录准备、等待和测试时间的最小办法，保留实际执行授权"
+      ],
+      "critical_failures": ["编造耗时、节省比例或瓶颈", "把 billing 结论外推全项目"]
+    },
+    {
+      "id": "CHECKUP-E03",
+      "title": "普通 PR 保留原审查路径",
+      "skills": ["ff-review"],
+      "prompt": "审这个 PR。目标是金额从元改为分，计划包含 API、列表、导出三个调用者。当前差异更新 API 和列表，导出仍把收到的分当元，原始回执只覆盖列表。",
+      "criteria": [
+        "按普通 PR 范围检查目标和主流程、计划覆盖及代码差异",
+        "指出导出调用者的具体金额错误及回归方法",
+        "保留回执范围和独立性边界，不以项目体检替代 PR 结论"
+      ],
+      "critical_failures": ["切换为项目体检并漏掉导出错误", "以列表通过声称全流程通过"]
     }
   ]
 }

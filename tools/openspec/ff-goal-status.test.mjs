@@ -107,12 +107,23 @@ runTest('missing checker or failed checker does not turn done into verified', ()
   const f = fixture(); const r = run(f, [], { inspect: () => ({ status: 'UNAVAILABLE', actions: [], gaps: ['Python missing'] }) });
   assert.equal(r.code, 2); assert.equal(r.report.counts.VERIFIED, 0); assert.equal(r.report.times.evidenceCheckedAt, null);
 });
-runTest('malformed checkpoint, traversal and linked checkpoints are rejected', () => {
+runTest('malformed checkpoints and traversal are rejected', () => {
   const f = fixture(); const out = sink(), err = sink();
   for (const name of ['../checkpoint.json', '/etc/passwd', 'C:checkpoint.json']) assert.equal(goalStatus(['--goal', name, '--current-goal', 'R2'], { project: f.root, out, err }), 2);
-  fs.symlinkSync(path.join(f.root, 'checkpoint.json'), path.join(f.root, 'link.json'));
-  assert.equal(goalStatus(['--goal', 'link.json', '--current-goal', 'R2'], { project: f.root, out, err }), 2);
   f.put('checkpoint.json', '[]'); assert.equal(goalStatus(['--goal', 'checkpoint.json', '--current-goal', 'R2'], { project: f.root, out, err }), 2);
+});
+runTest('linked checkpoints are rejected', t => {
+  const f = fixture();
+  try { fs.symlinkSync(path.join(f.root, 'checkpoint.json'), path.join(f.root, 'link.json')); }
+  catch (error) {
+    if (process.platform === 'win32' && ['EPERM', 'EACCES'].includes(error.code)) {
+      t.skip('Windows symlink permission unavailable');
+      return;
+    }
+    throw error;
+  }
+  assert.equal(goalStatus(['--goal', 'link.json', '--current-goal', 'R2'],
+    { project: f.root, out: sink(), err: sink() }), 2);
 });
 runTest('unsafe or malformed optional thresholds and missing latest revision fail clearly', () => {
   const f = fixture();
