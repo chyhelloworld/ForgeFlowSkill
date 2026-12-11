@@ -57,7 +57,7 @@ metadata:
 
 ## 按需补充
 
-暂停恢复/采纳变化读[连续性](references/continuity.md)；复杂验证、UI/动态或证据缺口读[证据](references/evidence.md)；跨模块/转向读[需求闭环](references/intent-loop.md)。发现FF policy/回执或生命周期操作读[生命周期](references/spec-lifecycle.md)，不绕过/改签；原生目标条件触发才读[Goal](references/goal-bridge.md)。同次已读且相关输入未变则复用定位。
+暂停恢复/采纳变化读[连续性](references/continuity.md)；复杂验证、性能、定向快测、局部重构、UI/动态或证据缺口读[证据](references/evidence.md)；跨模块/转向读[需求闭环](references/intent-loop.md)。发现FF policy/回执或生命周期操作读[生命周期](references/spec-lifecycle.md)，不绕过/改签；原生目标条件触发才读[Goal](references/goal-bridge.md)。同次已读且相关输入未变则复用定位。
 
 ## Docker 资源（条件加载）
 

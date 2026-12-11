@@ -43,4 +43,4 @@ metadata:
 
 ## 按需补充
 
-多切片/复杂依赖或验收能力不明读[切片与依赖](references/slicing.md)；跨模块/转向读[需求闭环](references/intent-loop.md)；已有FF policy/回执或生命周期操作读[生命周期](references/spec-lifecycle.md)。原生目标条件触发才读[Goal](references/goal-bridge.md)。已读且目标/规则/依赖/内容未变则复用定位，不预读未发生场景。
+多切片、复杂依赖、验收能力不明，或本轮出现重构或拟并行切片时读[切片与依赖](references/slicing.md)；跨模块/转向读[需求闭环](references/intent-loop.md)；已有FF policy/回执或生命周期操作读[生命周期](references/spec-lifecycle.md)。原生目标条件触发才读[Goal](references/goal-bridge.md)。已读且目标/规则/依赖/内容未变则复用定位，不预读未发生场景。
