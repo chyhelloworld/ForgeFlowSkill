@@ -10,11 +10,27 @@ from workflow.check_source import local_links
 
 def is_deliverable(path, root):
     parts = path.relative_to(root).parts
-    if parts and parts[0] in {'.githooks', '.github'}:
+    if parts and parts[0] in {'.githooks', '.github', 'iterations', 'validation'}:
+        return False
+    if parts[:2] == ("evidence", "installer-coverage-raw"):
         return False
     if any(part in {".git", "__pycache__", ".pnpm-data", ".pnpm-cache", ".pnpm-store"} for part in parts):
         return False
     return parts[:3] not in {("tools", "openspec", ".build"), ("tools", "openspec", ".bootstrap")}
+
+def current_skills(root):
+    """Read the installed runtime's JSON literal without executing candidate JS."""
+    state = (root / 'tools/installer/state.mjs').read_text(encoding='utf-8')
+    entries = re.findall(r'^export const currentSkills = (.*);$', state, re.M)
+    if len(entries) != 1:
+        raise ValueError('expected one currentSkills JSON array')
+    names = json.loads(entries[0])
+    if (not isinstance(names, list) or not names or
+            any(not isinstance(name, str) or not re.fullmatch('ff-[a-z-]+', name) for name in names)
+            or names != sorted(set(names))):
+        raise ValueError('expected unique sorted FF skill names')
+    return names
+
 
 def validate(root, *, frozen=True):
     expected_version=json.loads((root/'package.json').read_text(encoding='utf-8'))['version']
@@ -52,7 +68,12 @@ def validate(root, *, frozen=True):
                 target=(file.parent/local_path).resolve()
                 need(target.is_relative_to(folder.resolve()),f'{file}: external local dependency {link}')
                 need(target.is_file(),f'{file}: broken link {link}')
-    need({p.name for p in skills.iterdir() if p.is_dir()}=={'ff-intake','ff-grill','ff-spec','ff-design','ff-prove','ff-plan','ff-implement','ff-review','ff-deliver','ff-diagnose','ff-tdd','ff-handoff','ff-research','ff-retro','ff-writing-fragments','ff-writing-shape','ff-writing-beats','ff-architecture-review','ff-architecture-derive','ff-diagram','ff-writing-document'},'expected twelve baseline plus nine optional skills')
+    try:
+        expected = current_skills(root)
+        actual = sorted(p.name for p in skills.iterdir() if p.is_dir())
+        need(actual == expected, f'skill inventory mismatch: {sorted(set(actual) ^ set(expected))}')
+    except (OSError, ValueError) as error:
+        errors.append(f'invalid skill inventory: {error}')
     cases=json.loads((root/'evaluations/scenarios.json').read_text(encoding='utf-8'))['cases']
     ids=[c['id'] for c in cases]
     need(len(ids)==len(set(ids)), 'duplicate evaluation case IDs')
@@ -88,8 +109,12 @@ if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
     parser.add_argument('--source', action='store_true', help='check source without requiring a fresh frozen manifest')
+    parser.add_argument('--list-skills', action='store_true', help='print verified source skill names as JSON')
     args = parser.parse_args()
-    try: result=validate(args.root.resolve(), frozen=not args.source)
+    try: result=validate(args.root.resolve(), frozen=not (args.source or args.list_skills))
     except Exception as exc: result={'kind':'static-package-validation','passed':False,'errors':[str(exc)]}
+    if args.list_skills and result['passed']:
+        print(json.dumps(current_skills(args.root.resolve())))
+        sys.exit(0)
     print(json.dumps(result,ensure_ascii=False,indent=2))
     sys.exit(0 if result['passed'] else 1)

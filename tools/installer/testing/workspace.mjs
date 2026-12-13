@@ -40,9 +40,11 @@ export function createTestWorkspace(base = process.env.FF_TEST_ROOT) {
     const file = path.join(directory, marker), stat = fs.lstatSync(file);
     if (!stat.isFile() || fs.readFileSync(file, 'utf8') !== receipt) throw new Error('Test workspace receipt changed; retained');
   }
+  let files = 0;
   function inspect(file) {
     if (path.basename(file) === '.ff-preserve') return true;
     const stat = fs.lstatSync(file);
+    if (stat.isFile()) files++;
     if (stat.isSymbolicLink() || stat.isFile()) return false;
     if (!stat.isDirectory()) throw new Error('Unexpected fixture entry; retained');
     return fs.readdirSync(file).map(name => inspect(path.join(file, name))).some(Boolean);
@@ -81,14 +83,15 @@ export function createTestWorkspace(base = process.env.FF_TEST_ROOT) {
       if (cleanupError) throw cleanupError;
       try {
         verify();
+        files = 0;
         const keep = inspect(directory);
-        if (!success || preserve || keep) return { status: 'RETAINED', directory, reason: !success ? 'test result not successful' : 'preservation requested' };
-        if (!apply) return { status: 'PREVIEW', directory };
+        if (!success || preserve || keep) return { status: 'RETAINED', directory, files, reason: !success ? 'test result not successful' : 'preservation requested' };
+        if (!apply) return { status: 'PREVIEW', directory, files };
         verify();
         remove(directory, ancestors);
         if (fs.lstatSync(directory, { throwIfNoEntry: false })) throw new Error('Test workspace cleanup incomplete');
         removed = true;
-        return { status: 'REMOVED', directory };
+        return { status: 'REMOVED', directory, files };
       } catch (error) {
         let remaining = 'UNKNOWN';
         try { remaining = fs.lstatSync(directory, { throwIfNoEntry: false }) ? 'EXISTS' : 'MISSING'; } catch {}

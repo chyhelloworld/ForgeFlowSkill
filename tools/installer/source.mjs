@@ -17,7 +17,7 @@ export function verifySource(source) {
   needed.push(...regularFiles(source, 'tools/openspec'));
   for (const name of needed) if (!manifest.files[name]) fail(`Unlisted payload: ${name}`);
   const names = fs.readdirSync(path.join(source, 'skills')).sort();
-  if (JSON.stringify(names) !== JSON.stringify(currentSkills)) fail('Expected current FF skill inventory');
+  if (JSON.stringify(names) !== JSON.stringify(currentSkills) || names.some(name => !manifest.files[`skills/${name}/SKILL.md`])) fail('Expected current FF skill inventory');
   return { version: manifest.version, hash: sha(fs.readFileSync(path.join(source, 'MANIFEST.json'))), names, files: manifest.files };
 }
 // Host-specific guidance appended to every installed SKILL.md. Only behaviour the

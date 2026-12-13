@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { decodePayload } from '../../../bin/payload.mjs';
-import { sha } from '../files.mjs';
+import { fileURLToPath } from 'node:url';
+import { regularFiles, sha } from '../files.mjs';
 function tar(entries) {
  const chunks = [];
  for (const [name, bytes, type = '0'] of entries) {
@@ -23,10 +24,13 @@ test('strict decoder accepts complete manifest payload', () => {
 test('frozen payload matches its external manifest and excludes maintenance directories', () => {
  const payload = fs.readFileSync(new URL('../../../forgeflow-payload.tgz',import.meta.url));
  const files = decodePayload(payload);
- assert.ok(files.size > 800);
+ const source = fileURLToPath(new URL('../../../', import.meta.url));
+ const expected = regularFiles(source).filter(name => !['forgeflow-payload.tgz', 'forgeflow-payload.sha256'].includes(name));
+ assert.deepEqual([...files.keys()].sort(), expected);
+ for (const required of ['provenance/sources.json', 'tools/openspec/upstream.json', 'tools/installer/state.mjs', 'tools/review/ff-reviewer.mjs', 'dsh-plugin/ARCH-GROWER-LICENSE.txt']) assert.ok(files.has(required), required);
  assert.deepEqual(files.get('MANIFEST.json'), fs.readFileSync(new URL('../../../MANIFEST.json', import.meta.url)), 'embedded payload must match current source manifest');
  assert.equal(sha(payload), fs.readFileSync(new URL('../../../forgeflow-payload.sha256', import.meta.url), 'utf8').trim());
- assert.deepEqual([...files.keys()].filter(name => /^(?:\.githooks|\.github)(?:\/|$)/.test(name)), []);
+ assert.deepEqual([...files.keys()].filter(name => /^(?:\.githooks|\.github|iterations|validation)(?:\/|$)/.test(name)), []);
 });
 test('strict decoder rejects traversal, absolute paths, links, special files', () => {
  for(const name of ['../escape','/escape','a/../../escape','a\\escape']) assert.throws(()=>decodePayload(tar([[name,'x']])));

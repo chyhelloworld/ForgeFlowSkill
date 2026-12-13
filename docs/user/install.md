@@ -183,3 +183,11 @@ node installer.mjs install --project E:\work\my-worktree --hosts codex,claude --
 新增 `ff-diagram` 后本候选共20技能；安装器保留旧17/18/19完整清单读取，当前新装为20。技能本地含全部按需参考，可单独复制该目录使用，不依赖其他FF技能或仓库docs路径。四个相关旧入口仅名称推荐；未安装新技能不阻断原有独立工作。候选仍未发布，本轮不更新用户实际安装；skills-only分发通过不等于full门禁可用或宿主已实际加载。
 
 已安装且已有ff-diagram的项目，可用本候选新增[单技能更新](update-skill.md)仅升级该元能力；原运行时、其他技能与回执保留。旧17/18/19清单首次加入仍须显式完整迁移，不承诺该迁移不动其他文件。
+
+## 核对技能与发行输入
+
+在可信源码根执行 `python -B -X utf8 tools/validate_package.py . --list-skills`。成功时标准输出为已核对的 JSON 名称数组，非零退出时停止链接或安装。需要 Python 和 PyYAML。当前清单是 [state.mjs](../../tools/installer/state.mjs) 的 `currentSkills`，保持单行、有序、无重复的 JSON 数组，随项目运行时一起安装。校验器只读取这段数据，另查技能目录、入口、许可、版本和本地引用。17 至 20 项旧布局仅供兼容验证。独立升级仍受[单技能更新](update-skill.md)的限制。
+
+选定提交后，在对应干净工作树执行 `python -B -X utf8 tools/installer/pack-release.py --commit <完整提交号>`，省略提交时使用 HEAD。若已有本地改动，保留现场，另取该提交的干净 Git 导出，在导出根执行同一命令并加 `--repo <原仓库路径>`。Windows 可用 Python 的 tarfile 以 UTF-8 解开 git archive，保留中文文件名。打包会核对发行输入和 Git 对象，列出多余、缺失或修改的文件，发现差异时不写冻结产物。普通开发检查用 `python -B -X utf8 tools/validate_package.py . --source`，无需打包。仅在一次性导出的测试副本中使用 `node tools/installer/update-manifest.mjs` 生成夹具清单。
+
+根目录的 `iterations/` 和 `validation/` 是仓库历史资料，安装时无需解包。查看文档引用的历史回执时使用对应提交的完整源码。归档安装仍使用已核对的 payload、校验文件和配套安装器，无需为安装重新冻结。冻结后按[开发维护](../maintainers/development.md)运行发行验证。
