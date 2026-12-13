@@ -15,7 +15,7 @@
 
 [生命周期契约](SPEC-LIFECYCLE.md)与[旧状态迁移](../../MIGRATION.md)保留原基线版本标识，描述 FF 原生门禁和兼容边界；已安装项目业务入口用 `.forgeflow/ff-spec.mjs`，源码构建入口用 `tools/openspec/ff-spec.mjs`。不要把迁移文档的旧版本号当当前包版本。
 
-ROUTING、根 CHANGE-MAP 和 tools/openspec/README 保留来源及实验基线标识。ROUTING 记录历史十二个工作流职责加七项可选方法，ff-diagram 加入时为 20 项。当前技能以[发行清单](../../MANIFEST.json)为准，安装入口和验证边界见[安装页](../user/install.md)。
+[当前能力](../user/capabilities.md)列出当前版本和技能总数，冻结后核对发行清单。历史路由从九个主职责和三个按需方法起步，增加五项研究、复盘与写作方法后为 17 项，架构评估与推导依次为 18、19 项，图示为 20 项，工作文档为 21 项。落地页专项沿用设计技能。CHANGE-MAP 和 tools/openspec/README 保留实验基线。
 
 Codex Goal 隔离候选的唯一契约是 [CODEX-GOAL-BRIDGE.md](CODEX-GOAL-BRIDGE.md)。五个接入技能中的 `references/goal-bridge.md` 必须与它逐字节相同且由各自 SKILL 条件路由；安装后不依赖仓库文档路径。旧工作流技能 metadata 沿用包版本；独立元能力版本按 skill-versions.json 显式登记并与该技能 metadata 核对，原 CLI 固定版本不变；原生实验和模拟行为不能互相替代。候选冻结后若再改源文件，须重新打包、核对哈希并重做受影响验证，不能改签既有安装证据。
 
@@ -23,20 +23,28 @@ Codex Goal 隔离候选的唯一契约是 [CODEX-GOAL-BRIDGE.md](CODEX-GOAL-BRID
 
 ### 日常提交、推送和 PR
 
-本仓库的钩子由维护者显式运行 `git config core.hooksPath .githooks` 启用。对于链接的 Git worktree，这条配置在同一仓库的工作区之间共享。只在当前命令验证时可用 `git -c core.hooksPath=.githooks commit ...` 或 `git -c core.hooksPath=.githooks push ...`。钩子需要 Python 3.11 或更新版本，推送选测还使用 Node 和现有静态验证依赖 PyYAML。
+在 ForgeFlow 源码根运行。默认自检不写配置。用同一入口将钩子启用一次，命令结束自动恢复。下列提交、推送示例仅在相应操作已授权时使用。
 
-- 提交前运行 `python -B -X utf8 tools/workflow/check_source.py`，从 Git 索引核对共享技能副本和受影响的本地文件链接。改名和删除会同时检查指向旧路径的引用。普通源码编辑可先提交，发布包在冻结时统一更新。
-- 推送前按各分支实际推出的提交选择测试。改 `tools/review/` 会跑审核程序测试，改 `skills/ff-review/` 会跑技能正文和分发检查，两类以上改动合并选测。安装分发变更会选测资源与清单枚举、首次安装及解包器。改示例 policy 会额外检查 v2 模板。完整安装回归由 CI 执行。
+```sh
+python -B -X utf8 tools/workflow/hooks.py check
+python -B -X utf8 tools/workflow/hooks.py commit -m "message"
+python -B -X utf8 tools/workflow/hooks.py push origin HEAD
+```
+
+自检显示 Git、当前 hooks 目录和工作树数，核对两个脚本、Python 3.11+、Node 20.19+、PyYAML 及测试目录。发现其他 hooksPath 或默认目录内自定义脚本会停止，保留原钩子，改手动执行下方检查。不要直接改共享配置覆盖其他 worktree。已有 `.githooks` 配置仍可用。单次命令只传 Git 参数，提交仅需 Git 与 Python。切换工作树后重新核对。
+
+- 提交前运行 `python -B -X utf8 tools/workflow/check_source.py`，从 Git 索引核对共享技能副本和受影响的本地文件链接。覆盖单行内联链接、可选引号标题和单行引用定义，忽略行内代码、围栏示例、外部地址和页内锚点。改名和删除同时检查指向旧路径的引用。这里只检查路径，未解析完整 Markdown 或核对未定义的引用标签。普通源码编辑可先提交，发布包在冻结时统一更新。
+- 推送前按各分支实际推出的提交选择测试，在导出前对选中提交重核共享副本与相关链接。改 `tools/review/` 会跑审核程序测试，改 `skills/ff-review/` 会跑技能正文和分发检查，两类以上改动合并选测。安装分发变更会选测资源与清单枚举、首次安装及解包器。改示例 policy 会额外检查 v2 模板。完整安装回归由 CI 执行。
 - 推送前选中 installer 或 OpenSpec 检查时，先设置 `FF_TEST_ROOT`。缺少此配置会在创建运行目录前提示。仅运行文档等免配置检查时可直接推送。
-- PR 使用 GitHub Actions 的 Windows 干净检出运行 `python -B -X utf8 tools/workflow/repo_checks.py ci --base 'HEAD^1'`。在本地直验单个提交时可用 `--base HEAD^`。CI 的安装检查只更新临时源码副本中的测试清单。权限不足的符号链接和依赖完整原生构建的适用测试会显示 SKIP。钩子可跳过，PR 以 Actions 回执为准。
+- PR 使用 GitHub Actions 的 Windows 干净检出运行 `python -B -X utf8 tools/workflow/repo_checks.py ci --base 'HEAD^1'`。在本地直验单个提交时可用 `--base HEAD^`。CI 的安装检查只更新临时源码副本中的测试清单。权限不足的符号链接和依赖完整原生构建的适用测试会显示 SKIP。钩子可跳过。主干规则应按实际 PR 检查记录选择 GitHub Actions 的 `Windows source checks`（`.github/workflows/checks.yml` 中 ForgeFlow checks 的 windows 作业）。核对合并检出日志的 index 和 workflow 结果以及规则生效范围。仅有工作流不证明已阻止红灯合并。
 
 在已核对源码根目录运行。Python 使用 UTF-8；临时目录、覆盖率、缓存与测试回执放源码外的项目内交接目录，避免写进 payload。installer 测试夹具统一放预先创建、绝对路径且无 symlink 祖先的 `FF_TEST_ROOT`，不再回落系统 temp。不要删除整个共享根目录。用下述 wrapper 只收尾本次创建的目录，默认预览；资源归属、失败现场、证据和备份边界见 [测试资源生命周期](TEST-RESOURCES.md)。
 
 仓库的推送前、CI 和冻结检查只回收本轮独占且成功运行的源码导出和测试夹具。原始输出、耗时和清理回执与夹具分开保存。失败或有 `.ff-preserve` 的夹具保留。直接运行下方 installer wrapper 时，仍用 `--clean-success` 显式启用回收。
 
 ```powershell
-# 先指定已授权、位于源码外的测试目录；以下为本项目 E 盘示例。
-$ffChecks = 'E:\github\ForgeFlowSKill\_verification\local-package-checks'
+# 在源码外使用已授权的测试目录。
+$ffChecks = Join-Path (Split-Path -Parent $PWD.Path) '_verification/local-package-checks'
 New-Item -ItemType Directory -Path $ffChecks -Force | Out-Null
 $env:FF_TEST_ROOT = $ffChecks
 python -B -X utf8 tools/validate_package.py . --source

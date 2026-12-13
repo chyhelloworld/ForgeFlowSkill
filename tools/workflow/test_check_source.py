@@ -67,6 +67,134 @@ class SourceChecks(unittest.TestCase):
         self.git('add', '--', COPY)
         self.check('--all')
 
+    def test_title(self):
+        self.write(ENTRY, self.rule + '[Read](references/local.md "Local file")\n')
+        self.git('add', '--', ENTRY)
+        self.check()
+
+    def test_reference_target(self):
+        self.write(ENTRY, self.rule + '[Read][ref]\n\n[ref]: references/missing.md "File"\n')
+        self.git('add', '--', ENTRY)
+        self.assertIn('broken local link references/missing.md', self.check(expected=1))
+
+    def test_code_examples_and_external_links(self):
+        self.write(ENTRY, self.rule + """
+Use `[sample](fake.md)` or [web](https://example.org/path "Title").
+[web]: //example.org
+~~~md
+[ref]: missing.md
+~~~
+```
+[sample](missing.md)
+```
+""")
+        self.git('add', '--', ENTRY)
+        self.check()
+
+    def test_reference_deletion_in_ci_and_skill_boundary(self):
+        self.write(ENTRY, self.rule + '[Read][ref]\n\n[ref]: <references/local.md> "File"\n')
+        self.git('add', '--', ENTRY)
+        self.check()
+        self.commit('reference baseline')
+        self.git('rm', '--cached', '--', TARGET)
+        self.commit('remove only target')
+        self.assertIn('broken local link references/local.md', self.check('--base', 'HEAD^', expected=1))
+        self.write(ENTRY, self.rule + '[out][ref]\n\n[ref]: ../../' + REPORTING_SOURCE)
+        self.git('add', '--', ENTRY)
+        self.assertIn('link leaves its installed skill', self.check(expected=1))
+
+    def test_pre_push_rejects_committed_damage_even_when_index_repaired(self):
+        self.write(COPY, 'Bad copy.\n')
+        self.git('add', '--', COPY)
+        self.commit('damaged copy')
+        self.write(COPY, self.rule)
+        self.git('add', '--', COPY)
+        tip = self.git('rev-parse', 'HEAD').stdout.decode().strip()
+        base = self.git('rev-parse', 'HEAD^').stdout.decode().strip()
+        result = subprocess.run(
+            [sys.executable, '-B', '-X', 'utf8', str(CHECK.with_name('repo_checks.py')), 'pre-push', 'origin'],
+            cwd=self.root, input=f'{tip} {tip} refs/heads/example {base}\n', capture_output=True, encoding='utf-8')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f'{COPY}: protected copy differs', result.stderr)
+        self.assertNotIn('Check fixtures:', result.stderr)
+
+    def test_one_command_hooks_with_local_remote(self):
+        source = CHECK.parents[2]
+        for name in ('.githooks/pre-commit', '.githooks/pre-push', 'tools/workflow/check_source.py',
+                     'tools/workflow/hooks.py', 'tools/workflow/repo_checks.py', 'tools/workflow/repo_workspace.mjs',
+                     'tools/installer/testing/workspace.mjs', 'tools/installer/files.mjs'):
+            self.write(name, (source / name).read_text(encoding='utf-8'))
+            if name.startswith('.githooks/'):
+                (self.root / name).chmod(0o755)
+        self.git('config', 'user.name', 'Fixture')
+        self.git('config', 'user.email', 'fixture@example.invalid')
+        self.git('config', 'commit.gpgSign', 'false')
+        # Exercise real Git transport and selection without nesting an installer/guide suite.
+        self.write('docs/check_guide.py', 'print("fixture guide executed")\n')
+        self.git('add', '--', '.githooks', 'tools', 'docs')
+        self.commit('install test hooks')
+        self.git('clone', '--bare', '-q', '.', 'remote.git')
+        self.git('remote', 'add', 'test', './remote.git')
+        env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1'}
+        env.pop('FF_TEST_ROOT', None)
+
+        def hooks(*args, expected=0):
+            result = subprocess.run(
+                [sys.executable, '-B', '-X', 'utf8', 'tools/workflow/hooks.py', *args], cwd=self.root,
+                capture_output=True, encoding='utf-8', errors='replace', env=env)
+            output = result.stdout + result.stderr
+            print(output)
+            self.assertEqual(result.returncode, expected, output)
+            return output
+
+        env['FF_TEST_ROOT'] = str(self.root)
+        self.assertIn('outside the source checkout', hooks('check', expected=1))
+        del env['FF_TEST_ROOT']
+        self.assertIn('unset', hooks('check'))
+        self.write('.git/hooks/pre-commit', '#!/bin/sh\nexit 1\n')
+        self.assertIn('Conflict', hooks('check', expected=1))
+        (self.root / '.git/hooks/pre-commit').unlink()
+        self.write(COPY, 'Damaged.\n')
+        self.git('add', '--', COPY)
+        self.assertIn('protected copy differs', hooks('commit', '-m', 'reject', expected=1))
+        self.git('-c', 'core.hooksPath=empty', 'commit', '-qm', 'bypass')
+        self.assertIn('protected copy differs', hooks('push', 'test', 'HEAD', expected=1))
+        self.write(COPY, self.rule)
+        self.write('README.md', '[ok](' + TARGET + ' "Title")\n')
+        self.git('add', '--', COPY, 'README.md')
+        hooks('commit', '-m', 'repair')
+        self.assertIn('fixture guide executed', hooks('push', 'test', 'HEAD'))
+        self.assertEqual(self.git('rev-parse', 'HEAD').stdout,
+                         self.git('--git-dir=remote.git', 'rev-parse', 'HEAD').stdout)
+        self.assertNotIn(b'core.hookspath', self.git('config', '--local', '--list').stdout.lower())
+        self.git('config', 'core.hooksPath', 'custom')
+        self.assertIn('Conflict', hooks('check', expected=1))
+        self.assertEqual(self.git('config', '--local', 'core.hooksPath').stdout.strip(), b'custom')
+
+    def test_empty_push_skips_workspace(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            env = {**os.environ, 'FF_TEST_ROOT': scratch}
+            run = subprocess.run([sys.executable, '-B', str(CHECK.with_name('repo_checks.py')), 'pre-push', 'origin'],
+                                 env=env, cwd=self.root, input=b'', capture_output=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(list(Path(scratch).iterdir()), [])
+
+    def test_simple_inline_link_uses_staged_target(self):
+        self.write(ENTRY, self.rule + '[Read](references/missing.md)\n')
+        self.git('add', '--', ENTRY)
+        self.write(ENTRY, self.rule + '[Read](references/local.md)\n')
+        self.assertIn('broken local link references/missing.md', self.check(expected=1))
+        self.git('add', '--', ENTRY)
+        self.check()
+
+    def test_title_parentheses_and_inline_code_label(self):
+        self.write(ENTRY, self.rule + '[Read](references/local.md "See (notes)")\n')
+        self.git('add', '--', ENTRY)
+        self.check()
+        self.write(ENTRY, self.rule + '[`Read`](missing.md)\n')
+        self.git('add', '--', ENTRY)
+        self.assertIn('broken local link missing.md', self.check(expected=1))
+
     def test_removed_target_is_checked_even_when_the_link_was_not_edited(self):
         self.git('rm', '--cached', '--', TARGET)
         self.assertIn(f'{ENTRY}: broken local link', self.check(expected=1))
