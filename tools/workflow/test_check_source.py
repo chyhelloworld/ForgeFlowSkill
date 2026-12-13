@@ -118,7 +118,7 @@ Use `[sample](fake.md)` or [web](https://example.org/path "Title").
         self.assertIn(f'{COPY}: protected copy differs', result.stderr)
         self.assertNotIn('Check fixtures:', result.stderr)
 
-    def test_one_command_hooks_with_local_remote(self):
+    def transport(self):
         source = CHECK.parents[2]
         for name in ('.githooks/pre-commit', '.githooks/pre-push', 'tools/workflow/check_source.py',
                      'tools/workflow/hooks.py', 'tools/workflow/repo_checks.py', 'tools/workflow/repo_workspace.mjs',
@@ -138,15 +138,50 @@ Use `[sample](fake.md)` or [web](https://example.org/path "Title").
         env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1'}
         env.pop('FF_TEST_ROOT', None)
 
-        def hooks(*args, expected=0):
+        def command(*args, expected=0):
             result = subprocess.run(
-                [sys.executable, '-B', '-X', 'utf8', 'tools/workflow/hooks.py', *args], cwd=self.root,
+                args, cwd=self.root,
                 capture_output=True, encoding='utf-8', errors='replace', env=env)
             output = result.stdout + result.stderr
             print(output)
             self.assertEqual(result.returncode, expected, output)
             return output
 
+        def hooks(*args, expected=0):
+            return command(sys.executable, '-B', '-X', 'utf8', 'tools/workflow/hooks.py', *args, expected=expected)
+
+        return hooks, command, env
+
+    def test_plain_git_uses_opt_in_hooks_until_disabled(self):
+        hooks, command, _ = self.transport()
+        hooks('enable')
+        hooks('enable')
+        self.assertIn('hooks: active', hooks('check'))
+        self.write(COPY, 'Damaged.\n')
+        self.git('add', '--', COPY)
+        self.assertIn('protected copy differs', command('git', 'commit', '-m', 'reject', expected=1))
+        command('git', 'commit', '--no-verify', '-qm', 'bypass')
+        self.assertIn('protected copy differs', command('git', 'push', 'test', 'HEAD', expected=1))
+        self.write(COPY, self.rule)
+        self.write('README.md', '[ok](' + TARGET + ' "Title")\n')
+        self.git('add', '--', COPY, 'README.md')
+        self.assertIn('0 issue(s)', command('git', 'commit', '-m', 'repair'))
+        self.assertIn('fixture guide executed', command('git', 'push', 'test', 'HEAD'))
+        self.assertEqual(self.git('rev-parse', 'HEAD').stdout,
+                         self.git('--git-dir=remote.git', 'rev-parse', 'HEAD').stdout)
+        self.write('tools/openspec/example.md', 'Select OpenSpec checks.\n')
+        self.git('add', '--', 'tools/openspec')
+        command('git', 'commit', '-m', 'requires configured root')
+        blocked = command('git', 'push', 'test', 'HEAD', expected=1)
+        self.assertIn('BLOCKED: Set FF_TEST_ROOT', blocked)
+        self.assertNotIn('Check fixtures:', blocked)
+        hooks('disable')
+        self.assertNotIn(b'core.hookspath', self.git('config', '--local', '--list').stdout.lower())
+        self.assertNotIn('Staged source checks', command('git', 'commit', '--allow-empty', '-m', 'restored'))
+        self.assertNotIn('selected checks', command('git', 'push', 'test', 'HEAD'))
+
+    def test_one_command_hooks_with_local_remote(self):
+        hooks, _, env = self.transport()
         env['FF_TEST_ROOT'] = str(self.root)
         self.assertIn('outside the source checkout', hooks('check', expected=1))
         del env['FF_TEST_ROOT']
@@ -194,6 +229,26 @@ Use `[sample](fake.md)` or [web](https://example.org/path "Title").
         self.write(ENTRY, self.rule + '[`Read`](missing.md)\n')
         self.git('add', '--', ENTRY)
         self.assertIn('broken local link missing.md', self.check(expected=1))
+
+    def test_persistent_hooks_preserve_existing_settings_and_other_worktrees(self):
+        hooks, command, _ = self.transport()
+        self.write('.git/hooks/pre-push', '#!/bin/sh\nexit 1\n')
+        self.assertIn('Conflict', hooks('enable', expected=1))
+        (self.root / '.git/hooks/pre-push').unlink()
+        self.git('config', 'core.hooksPath', 'custom')
+        self.assertIn('Conflict', hooks('enable', expected=1))
+        self.assertIn('Preserving', hooks('disable', expected=1))
+        self.assertEqual(self.git('config', '--local', 'core.hooksPath').stdout.strip(), b'custom')
+        self.git('config', 'core.hooksPath', '.githooks')
+        self.assertIn('hooks: active', hooks('enable'))
+        self.assertIn('Preserving', hooks('disable', expected=1))
+        self.assertEqual(self.git('config', '--local', 'core.hooksPath').stdout.strip(), b'.githooks')
+        self.git('config', '--unset', 'core.hooksPath')
+        command('git', 'worktree', 'add', '--detach', 'second', 'HEAD')
+        for action in ('enable', 'disable'):
+            self.assertIn('Refusing to change shared', hooks(action, expected=1))
+        self.assertIn('0 issue(s)', hooks('commit', '--allow-empty', '-m', 'single command'))
+        self.assertNotIn(b'core.hookspath', self.git('config', '--local', '--list').stdout.lower())
 
     def test_removed_target_is_checked_even_when_the_link_was_not_edited(self):
         self.git('rm', '--cached', '--', TARGET)

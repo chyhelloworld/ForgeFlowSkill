@@ -6,7 +6,7 @@
 
 | 位置 | 用途 |
 | --- | --- |
-| `skills/` | 技能目录以[当前发行清单](../../MANIFEST.json)为准，保留 SKILL.md、agents/openai.yaml、references、NOTICE 与 LICENSE 的发现/依赖布局 |
+| `skills/` | 用 `python -X utf8 tools/validate_package.py . --list-skills` 查看通过源码校验的技能名 JSON 数组，冻结后对照[发行清单](../../MANIFEST.json)，保留 SKILL.md、agents/openai.yaml、references、NOTICE 与 LICENSE 的发现/依赖布局 |
 | `tools/installer/`、`installer.mjs`、`bin/` | 安装、打包与项目内运行入口 |
 | `tools/openspec/` | 固定 CLI 来源、构建和补丁；[来源与构建说明](../../tools/openspec/README.md) |
 | `docs/user/` | 安装、能力/场景与可选方法；中文主手册/离线 HTML/图源为兼容现有脚本保留在 docs 根 |
@@ -23,19 +23,22 @@ Codex Goal 隔离候选的唯一契约是 [CODEX-GOAL-BRIDGE.md](CODEX-GOAL-BRID
 
 ### 日常提交、推送和 PR
 
-在 ForgeFlow 源码根运行。默认自检不写配置。用同一入口将钩子启用一次，命令结束自动恢复。下列提交、推送示例仅在相应操作已授权时使用。
+仅在维护 ForgeFlow 源码时从仓库根运行。安装 FF 到业务项目不会配置这些钩子。
+
+1. 用 `python -B -X utf8 tools/workflow/hooks.py check` 只读查看 Git 钩子目录、启用状态与工作树数，核对脚本、Python 3.11+、Node 20.19+、PyYAML 和测试目录。
+2. 单工作树且未配置其他钩子时，可一次运行 `python -B -X utf8 tools/workflow/hooks.py enable`。它只在本仓库设置 `core.hooksPath=./.githooks`。再次运行不会叠加。再用 `check` 确认显示 `active`，今后普通 `git commit` 和 `git push` 即触发检查。
+3. 恢复原默认目录用 `python -B -X utf8 tools/workflow/hooks.py disable`，再用 `check` 核对。仅移除本地单值 `./.githooks`，旧手工配置 `.githooks` 保持不动。已有其他 hooksPath 或默认目录内自定义脚本时停止切换，保留原钩子并手动运行对应检查。
+
+本地配置会被链接工作树共享。请在增加 worktree 前恢复默认。已有多个工作树时拒绝持久启停，避免改到他人的工作区。无钩子冲突时可按授权选择以下单次命令，结束后配置不变。仅提交时只需 Git 和 Python。
 
 ```sh
-python -B -X utf8 tools/workflow/hooks.py check
 python -B -X utf8 tools/workflow/hooks.py commit -m "message"
 python -B -X utf8 tools/workflow/hooks.py push origin HEAD
 ```
 
-自检显示 Git、当前 hooks 目录和工作树数，核对两个脚本、Python 3.11+、Node 20.19+、PyYAML 及测试目录。发现其他 hooksPath 或默认目录内自定义脚本会停止，保留原钩子，改手动执行下方检查。不要直接改共享配置覆盖其他 worktree。已有 `.githooks` 配置仍可用。单次命令只传 Git 参数，提交仅需 Git 与 Python。切换工作树后重新核对。
-
 - 提交前运行 `python -B -X utf8 tools/workflow/check_source.py`，从 Git 索引核对共享技能副本和受影响的本地文件链接。覆盖单行内联链接、可选引号标题和单行引用定义，忽略行内代码、围栏示例、外部地址和页内锚点。改名和删除同时检查指向旧路径的引用。这里只检查路径，未解析完整 Markdown 或核对未定义的引用标签。普通源码编辑可先提交，发布包在冻结时统一更新。
 - 推送前按各分支实际推出的提交选择测试，在导出前对选中提交重核共享副本与相关链接。改 `tools/review/` 会跑审核程序测试，改 `skills/ff-review/` 会跑技能正文和分发检查，两类以上改动合并选测。安装分发变更会选测资源与清单枚举、首次安装及解包器。改示例 policy 会额外检查 v2 模板。完整安装回归由 CI 执行。
-- 推送前选中 installer 或 OpenSpec 检查时，先设置 `FF_TEST_ROOT`。缺少此配置会在创建运行目录前提示。仅运行文档等免配置检查时可直接推送。
+- 推送前选中 installer 或 OpenSpec 检查时，在执行 Git 的终端中设置 `FF_TEST_ROOT`（见下方示例）。启用钩子不会持久写入环境变量。缺少此配置会在创建运行目录前提示。仅运行文档等免配置检查时可直接推送。
 - PR 使用 GitHub Actions 的 Windows 干净检出运行 `python -B -X utf8 tools/workflow/repo_checks.py ci --base 'HEAD^1'`。在本地直验单个提交时可用 `--base HEAD^`。CI 的安装检查只更新临时源码副本中的测试清单。权限不足的符号链接和依赖完整原生构建的适用测试会显示 SKIP。钩子可跳过。主干规则应按实际 PR 检查记录选择 GitHub Actions 的 `Windows source checks`（`.github/workflows/checks.yml` 中 ForgeFlow checks 的 windows 作业）。核对合并检出日志的 index 和 workflow 结果以及规则生效范围。仅有工作流不证明已阻止红灯合并。
 
 在已核对源码根目录运行。Python 使用 UTF-8；临时目录、覆盖率、缓存与测试回执放源码外的项目内交接目录，避免写进 payload。installer 测试夹具统一放预先创建、绝对路径且无 symlink 祖先的 `FF_TEST_ROOT`，不再回落系统 temp。不要删除整个共享根目录。用下述 wrapper 只收尾本次创建的目录，默认预览；资源归属、失败现场、证据和备份边界见 [测试资源生命周期](TEST-RESOURCES.md)。
@@ -65,11 +68,18 @@ wrapper 未传文件时会枚举 installer 的 `.test.mjs`，不依赖 PowerShel
 
 修改中文主手册后重新生成 HTML 并运行 guide 检查。不移动手册、docs脚本或图源以打断已有 `iterations/0.9/ui_capture.py` 路径；旧截图仍属于原冻结源码，本次 HTML 改动不能继承旧视觉验收。
 
-冻结发行候选时，在干净源码导出中显式执行 `python -X utf8 tools/installer/pack-release.py`，生成 MANIFEST、payload 和校验文件。接着运行 `python -B -X utf8 tools/workflow/repo_checks.py release`，核对源码清单、真实 tar、校验和与安装后的包边界。`python -X utf8 tools/test_validate_package.py .` 可在同一冻结副本运行结构与完整性的反例回归。清单生成及校验排除 `.git`、`.githooks`、`.github` 等维护路径。钩子和 Actions 配置随源码维护，用户项目安装包中没有这两类目录。
+先提交并核对待发行源码。以下两种路径均从打包目录根运行，选一种即可。
+
+- **干净 Git 工作树**（含链接 worktree）先用 `git status --short` 及 `git rev-parse HEAD` 确认输入，再运行 `python -X utf8 tools/installer/pack-release.py`。默认按该工作树的 HEAD 核对。
+- **无 .git 的干净导出**用原仓库的 `git rev-parse HEAD` 取得待导出的完整提交号，若导出其他修订则取对应提交号。在导出目录运行 `python -X utf8 tools/installer/pack-release.py --repo "<原仓库绝对路径>" --commit <导出时的完整提交号>`，将占位符换为实际值。固定导出时的版本，避免原仓库后来移动 HEAD。
+
+核对输出的 `Release input`。打包器对照指定 Git 提交检查发行范围内的文件集合和原始字节，缺失、多出或变化都须先解决。核对通过后生成 `MANIFEST.json`、`forgeflow-payload.tgz`、`forgeflow-payload.sha256`。单独运行 `node tools/installer/update-manifest.mjs` 只用于无 .git 的临时测试副本，Git 工作树会拒绝此用法。正式冻结统一走打包器。
+
+按上文准备源码外的 `FF_TEST_ROOT`。接着运行 `python -B -X utf8 tools/workflow/repo_checks.py release`，核对源码清单、真实 tar、校验和与安装后的包边界。`python -X utf8 tools/test_validate_package.py .` 可在同一冻结副本运行结构与完整性的反例回归。清单生成及校验排除 `.git`、`.githooks`、`.github` 等维护路径。钩子和 Actions 配置随源码维护，用户项目安装包中没有这两类目录。
 
 新包核对版本、发行清单中的技能、全部 manifest 文件、tar 条目、校验和、相对链接和实际安装入口。full 需要下载固定依赖，发版前按下文单独验证。主分支合并、版本发布和生产操作各需相应授权。
 
-0.9.2-goal.1 暴露了实际的提交前打包缺陷：工作区 CRLF 字节进入 manifest，但 Git 按 `.gitattributes` 提交为 LF，检出后完整性失效。0.9.2-goal.2 在保留原候选与回执后用 `write_bytes` 修正预期文本字节并重新冻结。打包前对清单文件比较 `git hash-object --path=<相对路径> <文件>` 与 `git hash-object --no-filters <文件>`，必须一致；再生成并复核 manifest/payload，不能把换行警告当无害。已有 `-text` 原始证据保持原字节，不批量归一化历史记录，也不通过改属性隐藏差异。
+0.9.2-goal.1 暴露了实际的提交前打包缺陷：工作区 CRLF 字节进入 manifest，但 Git 按 `.gitattributes` 提交为 LF，检出后完整性失效。0.9.2-goal.2 在保留原候选与回执后用 `write_bytes` 修正预期文本字节并重新冻结。在 Git 工作树排查换行差异时，对清单文件比较 `git hash-object --path=<相对路径> <文件>` 与 `git hash-object --no-filters <文件>`，必须一致；再生成并复核 manifest/payload，不能把换行警告当无害。已有 `-text` 原始证据保持原字节，不批量归一化历史记录，也不通过改属性隐藏差异。
 
 ## 维护文档时
 
@@ -85,7 +95,7 @@ wrapper 未传文件时会枚举 installer 的 `.test.mjs`，不依赖 PowerShel
 默认 installer 回归包括 `tools/installer/tests/*test.mjs`。真实 Windows 分发包验证单独运行 `tools/installer/tests/native-windows.mjs <已核对旧源码> <新的自有_verification目录>`；它明确执行 full 构建并下载锁定依赖，不作为普通单元测试隐式触发。所有目录、缓存和临时文件应位于获准的项目内。并发 doctor 的假 CLI 反例只证明检查逻辑，不算真实 full 或模型调用。
 
 ## 0.9.4 试点候选回归
-本轮计划与17项对照见 planning/TRIAL-FIXES-20261020.md；从目标项目调用源码 launcher 时，测试 fixture 的工作目录必须显式设为该项目。trial.test.mjs 验证 v2 与保留的 v1 边界；原生测试目录通过 FF_TEST_ROOT 指定 E 盘，避免产生 C 盘构建/测试产物。只在干净导出中打包和运行安装器回归，不能将 .build/.bootstrap 或 Git 元数据装入 payload。
+本轮计划与17项对照见 planning/TRIAL-FIXES-20261020.md；从目标项目调用源码 launcher 时，测试 fixture 的工作目录必须显式设为该项目。trial.test.mjs 验证 v2 与保留的 v1 边界；原生测试目录通过 FF_TEST_ROOT 指定 E 盘，避免产生 C 盘构建/测试产物。当时只在干净导出中打包和运行安装器回归，当前打包路径见上文，不能将 .build/.bootstrap 或 Git 元数据装入 payload。
 
 ## 0.9.6 需求闭环维护
 
