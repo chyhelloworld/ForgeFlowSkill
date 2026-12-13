@@ -209,8 +209,10 @@ def main():
         parser.error('Expected the owned workspace created by the repository test runner.')
     if args.mode == 'pre-push':
         failed = False
-        for oid, groups in json.load(sys.stdin).items():
-            directory = workspace / oid
+        # Keep nested Windows exports short. Full commit IDs remain in the plan output.
+        for number, (oid, groups) in enumerate(json.load(sys.stdin).items()):
+            directory = workspace / str(number)
+            print(f'{oid}: workspace {directory}', flush=True)
             directory.mkdir()
             run = Run(directory, checkout_fixture(oid, directory), logs, f'{oid[:12]}-')
             run.groups(groups)

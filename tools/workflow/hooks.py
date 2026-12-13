@@ -43,6 +43,7 @@ def main(args):
         subprocess.run(['node', 'tools/workflow/repo_workspace.mjs', '--check-root'], check=True)
     if args[0] == 'check':
         return 0
+    sys.stdout.flush()
     return subprocess.run(['git', '-c', 'core.hooksPath=.githooks', *args]).returncode
 
 
