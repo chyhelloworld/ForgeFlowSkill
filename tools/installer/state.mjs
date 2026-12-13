@@ -9,7 +9,8 @@ export const baselineSkills = ['ff-intake', 'ff-grill', 'ff-spec', 'ff-design', 
 export const architectureSkills = [...baselineSkills, 'ff-architecture-review'].sort();
 export const derivationSkills = [...architectureSkills, 'ff-architecture-derive'].sort();
 export const diagramSkills = [...derivationSkills, 'ff-diagram'].sort();
-export const currentSkills = [...diagramSkills, 'ff-writing-document'].sort();
+// Canonical sorted JSON array. Also read statically by validate_package.py.
+export const currentSkills = ["ff-architecture-derive", "ff-architecture-review", "ff-deliver", "ff-design", "ff-diagnose", "ff-diagram", "ff-grill", "ff-handoff", "ff-implement", "ff-intake", "ff-plan", "ff-prove", "ff-research", "ff-retro", "ff-review", "ff-spec", "ff-tdd", "ff-writing-beats", "ff-writing-document", "ff-writing-fragments", "ff-writing-shape"];
 export const sharedFiles = ['.forgeflow/ff-spec.mjs', ...['runtime', 'doctor', 'state', 'files'].map(name => `${control}/${name}.mjs`)];
 // Project-local copy of the optional DSH plugin (installed only with --host dsh).
 // sharedFiles stays unchanged so existing schema-1/2 state validation keeps working.
