@@ -82,8 +82,11 @@ def pre_push_plan(refs, remote):
             plan[oid] = groups
     if any('installer' in groups or 'openspec' in groups for groups in plan.values()):
         require_fixture_root()
-    for oid in plan:
-        problems = snapshot_errors(index_files(oid), tips[oid])
+    # Even an unselected deletion can break links from unchanged documents.
+    for oid, paths in tips.items():
+        if not paths:
+            continue
+        problems = snapshot_errors(index_files(oid), paths)
         if problems:
             raise SystemExit(f'{oid}:\n' + '\n'.join(problems))
     return plan

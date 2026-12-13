@@ -206,6 +206,38 @@ Use `[sample](fake.md)` or [web](https://example.org/path "Title").
         self.assertIn('Conflict', hooks('check', expected=1))
         self.assertEqual(self.git('config', '--local', 'core.hooksPath').stdout.strip(), b'custom')
 
+    def test_unselected_push_checks_committed_deletion_without_workspace(self):
+        target = 'planning/roadmap.md'
+        other = 'planning/unused.md'
+        self.write('README.md', f'[Roadmap]({target})\n')
+        self.write(target, 'Roadmap\n')
+        self.write(other, 'Unused\n')
+        self.git('add', '--', 'README.md', 'planning')
+        self.commit('planning baseline')
+        hooks, _, env = self.transport()
+        scratch = self.root.parent / (self.root.name + '-checks')
+        scratch.mkdir()
+        env['FF_TEST_ROOT'] = str(scratch)
+        remote = self.git('rev-parse', 'HEAD').stdout
+        self.git('rm', '--', target)
+        self.git('-c', 'core.hooksPath=empty', 'commit', '-qm', 'delete only target')
+        self.write(target, 'Repaired\n')
+        self.git('add', '--', target)
+        self.check()
+        blocked = hooks('push', 'test', 'HEAD', expected=1)
+        self.assertIn('selected checks: none', blocked)
+        self.assertIn(f'README.md: broken local link {target}', blocked)
+        self.assertEqual(self.git('--git-dir=remote.git', 'rev-parse', 'HEAD').stdout, remote)
+        self.assertEqual(list(scratch.iterdir()), [])
+        self.commit('repair link target')
+        self.assertIn('selected checks: none', hooks('push', 'test', 'HEAD'))
+        self.git('rm', '--', other)
+        self.commit('remove unused document')
+        self.assertIn('selected checks: none', hooks('push', 'test', 'HEAD'))
+        self.assertEqual(self.git('--git-dir=remote.git', 'rev-parse', 'HEAD').stdout,
+                         self.git('rev-parse', 'HEAD').stdout)
+        self.assertEqual(list(scratch.iterdir()), [])
+
     def test_empty_push_skips_workspace(self):
         with tempfile.TemporaryDirectory() as scratch:
             env = {**os.environ, 'FF_TEST_ROOT': scratch}
@@ -221,6 +253,17 @@ Use `[sample](fake.md)` or [web](https://example.org/path "Title").
         self.assertIn('broken local link references/missing.md', self.check(expected=1))
         self.git('add', '--', ENTRY)
         self.check()
+
+    def test_parenthesized_destination_and_empty_image_label(self):
+        self.write('README.md', '[Guide](docs/a(b).md "Read")\n![](docs/plot.svg)\n')
+        self.write('docs/a(b).md', 'Guide\n')
+        self.git('add', '--', 'README.md', 'docs')
+        self.assertIn('broken local link docs/plot.svg', self.check(expected=1))
+        self.write('docs/plot.svg', '<svg/>')
+        self.git('add', '--', 'docs')
+        self.check()
+        self.git('rm', '--cached', '--', 'docs/a(b).md')
+        self.assertIn('broken local link docs/a(b).md', self.check(expected=1))
 
     def test_title_parentheses_and_inline_code_label(self):
         self.write(ENTRY, self.rule + '[Read](references/local.md "See (notes)")\n')

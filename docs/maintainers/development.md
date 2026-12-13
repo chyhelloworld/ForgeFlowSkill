@@ -36,8 +36,8 @@ python -B -X utf8 tools/workflow/hooks.py commit -m "message"
 python -B -X utf8 tools/workflow/hooks.py push origin HEAD
 ```
 
-- 提交前运行 `python -B -X utf8 tools/workflow/check_source.py`，从 Git 索引核对共享技能副本和受影响的本地文件链接。覆盖单行内联链接、可选引号标题和单行引用定义，忽略行内代码、围栏示例、外部地址和页内锚点。改名和删除同时检查指向旧路径的引用。这里只检查路径，未解析完整 Markdown 或核对未定义的引用标签。普通源码编辑可先提交，发布包在冻结时统一更新。
-- 推送前按各分支实际推出的提交选择测试，在导出前对选中提交重核共享副本与相关链接。改 `tools/review/` 会跑审核程序测试，改 `skills/ff-review/` 会跑技能正文和分发检查，两类以上改动合并选测。安装分发变更会选测资源与清单枚举、首次安装及解包器。改示例 policy 会额外检查 v2 模板。完整安装回归由 CI 执行。
+- 提交前运行 `python -B -X utf8 tools/workflow/check_source.py`，从 Git 索引核对共享技能副本和受影响的本地文件链接。覆盖单行内联链接和图片（含空标签）、可选引号标题和单行引用定义。普通内联路径支持一层成对括号，更深嵌套请用尖括号包住路径，忽略行内代码、围栏示例、外部地址和页内锚点。改名和删除同时检查指向旧路径的引用。这里只检查路径，未解析完整 Markdown 或核对未定义的引用标签。普通源码编辑可先提交，发布包在冻结时统一更新。
+- 推送前按各分支实际推出的提交选择测试，只要有文件差异，就对待推提交重核共享副本与相关链接，即使没有选中测试组。未选中测试时不创建工作区。改 `tools/review/` 会跑审核程序测试，改 `skills/ff-review/` 会跑技能正文和分发检查，两类以上改动合并选测。安装分发变更会选测资源与清单枚举、首次安装及解包器。改示例 policy 会额外检查 v2 模板。完整安装回归由 CI 执行。
 - 推送前选中 installer 或 OpenSpec 检查时，在执行 Git 的终端中设置 `FF_TEST_ROOT`（见下方示例）。启用钩子不会持久写入环境变量。缺少此配置会在创建运行目录前提示。仅运行文档等免配置检查时可直接推送。
 - PR 使用 GitHub Actions 的 Windows 干净检出运行 `python -B -X utf8 tools/workflow/repo_checks.py ci --base 'HEAD^1'`。在本地直验单个提交时可用 `--base HEAD^`。CI 的安装检查只更新临时源码副本中的测试清单。权限不足的符号链接和依赖完整原生构建的适用测试会显示 SKIP。钩子可跳过。主干规则应按实际 PR 检查记录选择 GitHub Actions 的 `Windows source checks`（`.github/workflows/checks.yml` 中 ForgeFlow checks 的 windows 作业）。核对合并检出日志的 index 和 workflow 结果以及规则生效范围。仅有工作流不证明已阻止红灯合并。
 

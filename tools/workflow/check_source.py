@@ -13,7 +13,7 @@ WORKFLOW = 'intake grill spec design prove plan implement review deliver diagnos
 REPORTING_SOURCE = 'docs/maintainers/INTENT-LOOP.md'
 REPORTING_HEADING = '## 具体汇报\n\n'
 LINKS = re.compile(
-    r'\[[^\]\n]+\]\([ \t]*(<[^>\n]+>|[^)\n]+?)'
+    r'\[[^\]\n]*\]\([ \t]*(<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+?)'
     r'''(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*\)''')
 DEFINITIONS = re.compile(r'^ {0,3}\[[^\]\n]+\]:[ \t]*(<[^>\n]+>|\S+)', re.MULTILINE)
 
