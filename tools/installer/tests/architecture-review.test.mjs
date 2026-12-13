@@ -1,3 +1,4 @@
+import { sha } from '../files.mjs';
 import { createFixtureDirectory } from '../testing/workspace.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +19,8 @@ function fixtureState(names, hosts = ['codex']) {
 }
 
 test('legacy 17/18/19/20 and current 21 complete inventories remain readable', () => {
-  assert.equal(currentSkills.length, 21);
+  assert.deepEqual([baselineSkills, architectureSkills, derivationSkills, diagramSkills, currentSkills].map(list => list.length), [17, 18, 19, 20, 21]);
+  assert.deepEqual(currentSkills, [...diagramSkills, 'ff-writing-document'].sort());
   for (const names of [baselineSkills, architectureSkills, derivationSkills, diagramSkills, currentSkills]) {
     const state = fixtureState(names, ['codex', 'claude']);
     assert.equal(validateState(suite, state), state);
@@ -82,4 +84,19 @@ test('isolated skills-only install and reentry preserve optional entry on both h
   }
   assert.equal(install(project, source, options).status, 'UNCHANGED');
   assert.deepEqual(fs.readFileSync(statePath), before);
+});
+
+test('a directory without its manifest-listed skill entry cannot substitute for a skill', () => {
+  const candidate = createFixtureDirectory('incomplete-', suite);
+  const files = {};
+  for (const name of currentSkills) {
+    const dir = path.join(candidate, 'skills', name);
+    fs.mkdirSync(dir, { recursive: true });
+    if (name === 'ff-spec') continue;
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), 'sample');
+    files['skills/' + name + '/SKILL.md'] = sha('sample');
+  }
+  fs.mkdirSync(path.join(candidate, 'tools/openspec'), { recursive: true });
+  fs.writeFileSync(path.join(candidate, 'MANIFEST.json'), JSON.stringify({ version: '1.0.0', files }));
+  assert.throws(() => verifySource(candidate), /skill inventory/);
 });

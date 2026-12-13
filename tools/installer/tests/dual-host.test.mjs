@@ -1,3 +1,4 @@
+import { copyInstallSource } from '../testing/source-fixture.mjs';
 import { createFixtureDirectory } from '../testing/workspace.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,7 +27,7 @@ function assertBytes(p, state) {
 }
 function newer() {
   const candidate = project();
-  fs.cpSync(source, candidate, { recursive: true, filter: name => !['.git', '.build', '.bootstrap'].includes(path.basename(name)) });
+  copyInstallSource(source, candidate);
   const manifest = JSON.parse(fs.readFileSync(path.join(candidate, 'MANIFEST.json')));
   manifest.version = '0.9.3-dual-host.2-test';
   fs.appendFileSync(path.join(candidate, 'skills/ff-spec/SKILL.md'), '\nNew fixture revision.\n');

@@ -4,7 +4,7 @@
 
 ## 快速开始：Windows + Codex
 
-基线 0.9.1 曾获准纳入 `work/061-through-09`，其[纳入回执](../../iterations/0.9.1/PROMOTION.md)不自动批准当前候选晋级或其他现用安装升级。先取得并核对选定版本的源码，把下面 `$Source` 改为源码根目录（其中有 `package.json` 和 `bin/ff-install.mjs`）。`$Project` 是你要使用 FF 的获准目标项目，两者可以不同。已有安装先盘点；[历史布局参考](../archive/installation/项目内安装指南.md)保留当时结构，当前重入/恢复操作以本页为准，不把同版本号的不同包哈希当作相同安装。
+基线 0.9.1 曾获准纳入 `work/061-through-09`，其[纳入回执](https://github.com/chyhelloworld/ForgeFlowSkill/blob/453ea48b0596738595ef15f0bd109c6d3ecf1615/iterations/0.9.1/PROMOTION.md)不自动批准当前候选晋级或其他现用安装升级。先取得并核对选定版本的源码，把下面 `$Source` 改为源码根目录（其中有 `package.json` 和 `bin/ff-install.mjs`）。`$Project` 是你要使用 FF 的获准目标项目，两者可以不同。已有安装先盘点；[历史布局参考](../archive/installation/项目内安装指南.md)保留当时结构，当前重入/恢复操作以本页为准，不把同版本号的不同包哈希当作相同安装。
 
 先准备 **Node.js >=20.19.0、npm、Git、tar**；三个可选只读检查器还需 **Python 3.9+**。full 构建需要访问 GitHub 和下载构建依赖。以下 PowerShell 示例把项目、外层 npm 缓存和临时目录放在 E 盘；旧项目请将 `$Project` 改为现有项目根目录。
 
@@ -26,7 +26,7 @@ node .forgeflow/ff-spec.mjs --help
 
 安装内容位于项目的 `.forgeflow/` 与 `.agents/skills/`。所有宿主都会同时安装独立的 RSI 证据工具 `node .forgeflow/ff-rsi.mjs`（见 [FF RSI 证据工具](rsi.md)），以及可选的外部审查调用器 `node .forgeflow/ff-reviewer.mjs`（见 [可配置的外部独立审查](review-backends.md)；没有 `openspec/ff-review.json` 时不会调用任何后端）。RSI 只冻结/对照/记录，不激活版本。full 构建的内层缓存和临时数据仍在项目 `.forgeflow/install/` 下；上述外层设置不保证所有系统工具都不写项目外文件。工具源无需复制进每个项目，也不替换全局 OpenSpec。
 
-只要技能、暂不需要 CLI 门禁：将 `--mode full --build` 改为 `--mode skills-only`。此模式的 doctor 和 CLI 会返回 **BLOCKED**。Claude Code 将宿主参数改为 `--host claude`，技能安装至 `.claude/skills/`，原生 ff-intake 仅有人工空白项目的[限定成功回执](../../iterations/0.9.3-dual-host.1/native-host-validation.md)，不代表所有技能或实际业务验收。CodeGraph 默认关闭。
+只要技能、暂不需要 CLI 门禁：将 `--mode full --build` 改为 `--mode skills-only`。此模式的 doctor 和 CLI 会返回 **BLOCKED**。Claude Code 将宿主参数改为 `--host claude`，技能安装至 `.claude/skills/`，原生 ff-intake 仅有人工空白项目的[限定成功回执](https://github.com/chyhelloworld/ForgeFlowSkill/blob/453ea48b0596738595ef15f0bd109c6d3ecf1615/iterations/0.9.3-dual-host.1/native-host-validation.md)，不代表所有技能或实际业务验收。CodeGraph 默认关闭。
 
 ## 在 DeepSeek Harness（DSH）中使用
 
@@ -112,9 +112,9 @@ flowchart LR
 
 ## 当前验证边界
 
-技能/安装包版本为 **0.11.0**；本源码的 full 构建将 FF CLI 版本派生为 **0.11.0**，不是历史 adapter 版本号。skills-only 没有可用的 full CLI，不能据此要求版本输出成功。Goal 原生写入与状态同步未实现；使用与实验边界见[Codex Goal](codex-goal.md)，0.10 基线引入只读[目标进度](goal-progress.md)。0.10 基线验证范围和未测项见[源码候选回执](../../iterations/0.10.0/README.md)；后续增量仍须核对自身提交及证据，不能直接继承全部通过结论。
+技能/安装包版本为 **0.11.0**；本源码的 full 构建将 FF CLI 版本派生为 **0.11.0**，不是历史 adapter 版本号。skills-only 没有可用的 full CLI，不能据此要求版本输出成功。Goal 原生写入与状态同步未实现；使用与实验边界见[Codex Goal](codex-goal.md)，0.10 基线引入只读[目标进度](goal-progress.md)。0.10 基线验证范围和未测项见[源码候选回执](https://github.com/chyhelloworld/ForgeFlowSkill/blob/453ea48b0596738595ef15f0bd109c6d3ecf1615/iterations/0.10.0/README.md)；后续增量仍须核对自身提交及证据，不能直接继承全部通过结论。
 
-安装与证据按完整提交、manifest 和 payload 哈希区分，不能只看版本号。0.9.2-goal.2 已有实际 Windows/Codex 隔离项目 full 构建、安装及 doctor READY；skills-only 的 doctor 为预期 BLOCKED。选定桌面后端的技能加载/调用已有有界观察，包与提交、后续文档包的继承理由见[原生验证与证据继承](../../iterations/0.9.2-goal.2/native-closeout.md)。这些不是全平台或产品真人验收。
+安装与证据按完整提交、manifest 和 payload 哈希区分，不能只看版本号。0.9.2-goal.2 已有实际 Windows/Codex 隔离项目 full 构建、安装及 doctor READY；skills-only 的 doctor 为预期 BLOCKED。选定桌面后端的技能加载/调用已有有界观察，包与提交、后续文档包的继承理由见[原生验证与证据继承](https://github.com/chyhelloworld/ForgeFlowSkill/blob/453ea48b0596738595ef15f0bd109c6d3ecf1615/iterations/0.9.2-goal.2/native-closeout.md)。这些不是全平台或产品真人验收。
 
 历史失败仍保留：71d0464 原候选有 full 构建/CLI 记录；46022d7 文档包两次 full 构建因 npm TLS 下载失败，仅 skills-only 新包安装/Health 入口通过。此前成功不自动覆盖其他包；旧 PATH CLI 的 Codex setup refresh 故障不能概括为当前所有桌面后端均失败。Claude 当前仅有上述有界原生 ff-intake 结果；两端完整模型工作流、全平台与产品真人验收仍未证明。
 
@@ -183,3 +183,11 @@ node installer.mjs install --project E:\work\my-worktree --hosts codex,claude --
 新增 `ff-diagram` 后本候选共20技能；安装器保留旧17/18/19完整清单读取，当前新装为20。技能本地含全部按需参考，可单独复制该目录使用，不依赖其他FF技能或仓库docs路径。四个相关旧入口仅名称推荐；未安装新技能不阻断原有独立工作。候选仍未发布，本轮不更新用户实际安装；skills-only分发通过不等于full门禁可用或宿主已实际加载。
 
 已安装且已有ff-diagram的项目，可用本候选新增[单技能更新](update-skill.md)仅升级该元能力；原运行时、其他技能与回执保留。旧17/18/19清单首次加入仍须显式完整迁移，不承诺该迁移不动其他文件。
+
+## 核对技能与发行输入
+
+在可信源码根执行 `python -B -X utf8 tools/validate_package.py . --list-skills`。成功时标准输出为已核对的 JSON 名称数组，非零退出时停止链接或安装。需要 Python 和 PyYAML。当前清单是 [state.mjs](../../tools/installer/state.mjs) 的 `currentSkills`，保持单行、有序、无重复的 JSON 数组，随项目运行时一起安装。校验器只读取这段数据，另查技能目录、入口、许可、版本和本地引用。17 至 20 项旧布局仅供兼容验证。独立升级仍受[单技能更新](update-skill.md)的限制。
+
+选定提交后，在对应干净工作树执行 `python -B -X utf8 tools/installer/pack-release.py --commit <完整提交号>`，省略提交时使用 HEAD。若已有本地改动，保留现场，另取该提交的干净 Git 导出，在导出根执行同一命令并加 `--repo <原仓库路径>`。Windows 可用 Python 的 tarfile 以 UTF-8 解开 git archive，保留中文文件名。打包会核对发行输入和 Git 对象，列出多余、缺失或修改的文件，发现差异时不写冻结产物。普通开发检查用 `python -B -X utf8 tools/validate_package.py . --source`，无需打包。仅在一次性导出的测试副本中使用 `node tools/installer/update-manifest.mjs` 生成夹具清单。
+
+根目录的 `iterations/` 和 `validation/` 是仓库历史资料，安装时无需解包。查看文档引用的历史回执时使用对应提交的完整源码。归档安装仍使用已核对的 payload、校验文件和配套安装器，无需为安装重新冻结。冻结后按[开发维护](../maintainers/development.md)运行发行验证。

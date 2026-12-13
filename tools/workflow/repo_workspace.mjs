@@ -12,6 +12,13 @@ const relative = path.relative(process.cwd(), root);
 if (!relative || (!path.isAbsolute(relative) && relative.split(path.sep)[0] !== '..')) {
   throw new Error('FF_TEST_ROOT must be outside the source checkout.');
 }
+if (python === '--check-root') {
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  if (major < 20 || (major === 20 && minor < 19)) throw new Error('Node >=20.19 required');
+  console.log('Node:', process.version, 'FF_TEST_ROOT:', process.env.FF_TEST_ROOT ||
+    'unset (installer/OpenSpec, CI and release require it), system temp: ' + root);
+  process.exit(0);
+}
 const logs = createFixtureDirectory('ff-repo-checks-', root);
 const workspace = createTestWorkspace(logs);
 console.error('Check logs:', logs);

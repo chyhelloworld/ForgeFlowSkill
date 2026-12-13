@@ -75,6 +75,8 @@ test('runner only cleans successful current runs on explicit request, preserving
   const preview = run(pass); assert.equal(preview.status, 0, preview.stderr); assert.match(preview.stderr, /PREVIEW/);
   const previous = fs.readdirSync(base); assert.equal(previous.length, 1);
   const cleaned = run('--clean-success', pass); assert.equal(cleaned.status, 0, cleaned.stderr); assert.match(cleaned.stderr, /REMOVED/);
+  assert.match(cleaned.stderr, /"files":1\b/);
+  assert.match(cleaned.stderr, /"prepareMs":\d+,"testMs":\d+,"cleanupMs":\d+/);
   assert.deepEqual(fs.readdirSync(base), previous);
   const failed = run('--clean-success', fail); assert.equal(failed.status, 1); assert.match(failed.stderr, /RETAINED/);
   assert.equal(fs.readdirSync(base).length, 2);
@@ -89,7 +91,7 @@ test('manifest enumeration excludes both Git worktree pointer files and Git dire
   fs.writeFileSync(path.join(source, '.git', 'config'), 'private');
   assert.deepEqual(regularFiles(source), ['keep.txt']);
   assert.deepEqual(regularFiles(source, '', name => name === '.git' || name === 'keep.txt'), []);
-  for (const name of ['.githooks', '.github']) {
+  for (const name of ['.githooks', '.github', 'iterations', 'validation']) {
     fs.mkdirSync(path.join(source, name));
     fs.writeFileSync(path.join(source, name, 'maintenance-only'), 'not shipped');
   }

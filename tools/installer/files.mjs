@@ -32,8 +32,8 @@ export function atomic(file, data) {
 }
 export const json = (p, data) => atomic(p, JSON.stringify(data, null, 2) + '\n');
 // skip() runs before recursion so excluded build caches (which may contain non-regular entries) are never walked.
-const excludedTrees = ['.git', '.githooks', '.github', 'tools/openspec/.build', 'tools/openspec/.bootstrap', 'evidence/installer-coverage-raw'];
-function excludedSource(name) {
+const excludedTrees = ['.git', '.githooks', '.github', 'iterations', 'validation', 'tools/openspec/.build', 'tools/openspec/.bootstrap', 'evidence/installer-coverage-raw'];
+export function excludedSource(name) {
   return name.split('/').includes('__pycache__') ||
     excludedTrees.some(tree => name === tree || name.startsWith(tree + '/'));
 }

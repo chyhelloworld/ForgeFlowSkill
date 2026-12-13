@@ -6,6 +6,14 @@
 
 本轮沿用 0.9.2 的既有契约，给 Intake、Plan、Implement、Handoff、Deliver 增加条件启用的 [Codex `/goal` 对账](codex-goal.md)：复用现行规格、唯一计划和已有回执，不新增技能、调度器或原生写入 API。普通 FF 不要求设置目标；原生状态、技术证据与真人接受分别报告，端到端结论以本候选实际实验为准。
 
+## 在其他项目只读体检
+
+想保留原项目的安装，可把[核过的安装包](install.md)用 `skills-only` 安装到单独的空目录。以目标项目为工作目录，在遵守项目规则的只读新会话中说：
+
+> 请按 UTF-8 读取「独立目录/.agents/skills/ff-review/SKILL.md」及它指向的体检参考，用这份入口给当前项目做工程健康度检查。只读现有材料。
+
+把“独立目录”换成绝对路径。核对实际读取路径、入口中的清单哈希和独立目录下 `.forgeflow/install/state.json` 的 `sourceHash`。技能专用安装不提供发布门禁。
+
 ## 具体能做什么
 
 FF 帮助 AI 执行者沿同一份需求和项目事实工作：澄清目标、写行为与验收规格、探索设计或验证未知、拆小任务、实现、独立审核，再整理交付或交接。已有资料有效时直接复用，小修不必补一整套文档。研究、复盘和写作也可以单独使用。
@@ -19,7 +27,7 @@ FF 帮助 AI 执行者沿同一份需求和项目事实工作：澄清目标、�
 
 这三版没有增加技能数量或另建计划数据库。上表的流程要求写在技能提示词中，由执行者遵守；Python 工具只自动核对所列记录，不负责决定需求、执行恢复或操作浏览器。它们不是新的 `ff-spec health/resume/journey` 子命令。
 
-0.9.1 已纳入经用户批准的最小候选：Health 复用同包 Resume 的 Windows 证据路径边界、显式 UTF-8 输入与缺依赖失败；ff-retro 区分项目与 FF 自身改进，沿用旧版对照/独立审核/待用户晋级，并可形成有条件的资产候选。ff-intake 只读检索项目声明的相关记录。实际范围、失败和未测项见 [0.9.1 记录](../../iterations/0.9.1/README.md)。
+0.9.1 已纳入经用户批准的最小候选：Health 复用同包 Resume 的 Windows 证据路径边界、显式 UTF-8 输入与缺依赖失败；ff-retro 区分项目与 FF 自身改进，沿用旧版对照/独立审核/待用户晋级，并可形成有条件的资产候选。ff-intake 只读检索项目声明的相关记录。实际范围、失败和未测项见 [0.9.1 记录](https://github.com/chyhelloworld/ForgeFlowSkill/blob/453ea48b0596738595ef15f0bd109c6d3ecf1615/iterations/0.9.1/README.md)。
 
 
 ## 按使用场景开始
@@ -30,7 +38,7 @@ FF 帮助 AI 执行者沿同一份需求和项目事实工作：澄清目标、�
 | --- | --- | --- |
 | 新项目 | “请用 ff-grill 明确这个预约工具的用户、首版范围和成功标准，先不要实现；确认后再用 ff-spec 写主要行为与验收。” | 原始目标、取舍和确认状态；确认后形成规格。不会因做完澄清就自动获准写代码 |
 | 接手旧项目 | “请用 ff-intake 只读核对当前规格、活动任务、未提交改动和实际测试；保留已有有效结果，指出最小下一步。” | 当前事实、过期/未知项、可继续的切片；不因换人重做整个项目 |
-| 项目体检 | “体检这个项目，告诉我最值得先改什么。” 也可说“用 ff-review 做项目体检，重点看开发等待。” | 当前项目的只读一页报告，写实际检查范围、优先问题、影响、证据和验证办法。`health.py` 仍用于核对审核记录及证据索引 |
+| 项目体检 | “体检这个项目。”或“帮这个项目做一次工程健康度检查。”限域可说“用 ff-review 做项目体检，只看开发等待。” | 当前项目的只读一页报告，默认按[体检模板](../../skills/ff-review/references/project-checkup.md)的文章顺序逐项给出现状、证据和判断。没有 OpenSpec 或 CI 也可使用。先看哪些值得改、哪些应保留、缺哪份证据会改变决定。明确限域时标明未覆盖项。`health.py` 用于核对审核记录及证据索引 |
 | 中途只讨论想法 | “我们能否加批量导出？先讨论影响，不改代码、规格或任务。” | 候选、影响和待决定项；不把提问当批准 |
 | 明确改需求 | “确认加入批量导出。请用 ff-spec、ff-plan 只更新受影响行为、任务、验收和依赖；在现有授权范围内推进。” | 受影响范围和更新后的规格/计划，旧结论保留为历史或失效；不扩展到无关重构 |
 | 暂停和恢复 | “暂停前用 ff-handoff 留下检查点；新会话用 ff-intake 核对最新目标、原进程和完成回执，只继续未完成部分。” | 可核对的短交接与逐动作恢复建议，不盲目重跑副作用 |
@@ -68,7 +76,7 @@ FF 帮助 AI 执行者沿同一份需求和项目事实工作：澄清目标、�
 | 0.8 中断恢复核对 | `python -X utf8 .agents/skills/ff-handoff/scripts/resume.py checkpoint.json --root . --current-goal R2` | `R2` 必须来自当前确认的目标修订；[格式与逐动作状态](../../skills/ff-handoff/references/resume.md)，不检测进程存活、不执行动作、不保证 exactly-once |
 | 0.9 主要旅程证据核对 | `python -X utf8 .agents/skills/ff-design/scripts/journey.py journey.json --root . --current-target T1` | `T1` 必须对应当前目标/版本；[记录格式](../../skills/ff-design/references/journey.md)。UI 需操作轨迹与 PNG 引用，CLI 需实际命令/结果轨迹；`OBSERVED` 不等于验收 |
 
-Python 工具的退出码均为 0（声明记录通过本工具核对）、1（有缺口）或 2（格式/读取错误）。没有自动接入 CI、持续监控或拦截其他命令；调用者仍要处理结果。0.9.1 的 Health 已复用同包 Resume 检查 rooted/ADS/junction 路径边界，缺依赖时返回 INVALID；[旧限制记录](../../iterations/0.8/independent-health-legacy-boundary.json)保留历史含义。默认 cp936 的任意 Unicode stdout 仍有限制，按示例用 `python -X utf8`。详见[本版记录](../../iterations/0.9.1/README.md)；这些检查器不是安全或权限边界。
+Python 工具的退出码均为 0（声明记录通过本工具核对）、1（有缺口）或 2（格式/读取错误）。没有自动接入 CI、持续监控或拦截其他命令；调用者仍要处理结果。0.9.1 的 Health 已复用同包 Resume 检查 rooted/ADS/junction 路径边界，缺依赖时返回 INVALID；[旧限制记录](https://github.com/chyhelloworld/ForgeFlowSkill/blob/453ea48b0596738595ef15f0bd109c6d3ecf1615/iterations/0.8/independent-health-legacy-boundary.json)保留历史含义。默认 cp936 的任意 Unicode stdout 仍有限制，按示例用 `python -X utf8`。详见[本版记录](https://github.com/chyhelloworld/ForgeFlowSkill/blob/453ea48b0596738595ef15f0bd109c6d3ecf1615/iterations/0.9.1/README.md)；这些检查器不是安全或权限边界。
 
 新项目确实需要建立 OpenSpec 目录时，在获准写入后运行 `node .forgeflow/ff-spec.mjs init --tools none`；已有项目先盘点，不重复初始化。当前规格放 `openspec/specs/`，活动变更放 `openspec/changes/`，历史归档不冒充现行承诺。更完整的生命周期、归档与取消/拒绝规则见[生命周期契约](../maintainers/SPEC-LIFECYCLE.md)。
 
@@ -102,7 +110,7 @@ Python 工具的退出码均为 0（声明记录通过本工具核对）、1（�
 
 现有[复盘技能](../../skills/ff-retro/SKILL.md)和[候选模板](../../skills/ff-retro/references/template.md)要求：已有批准范围覆盖才实施；用原失败样本与正常样本验证最小改动，再独立复核，失败则撤销自有改动。这是由执行者遵守的流程，不是自动实验引擎。
 
-如果 RSI 指“递归自我改进”，当前尚无专用递归循环、自动创建 FF 改进分支、完整自动对照评估或自动晋级为默认版本的系统。一次用户发起的复盘可以提出改进 FF 的候选，但不会递归改写自己的技能、权限或批准记录，也不会自动合并、发布。本版补充了[用户发起的 FF 改进方法](../../skills/ff-retro/references/ff-improvement.md)：冻结旧版/失败及正常控制，隔离候选，独立审核后等待用户确认晋级；没有自动递归评估引擎。可选证据工具 `node .forgeflow/ff-rsi.mjs` 把失败样本、正常对照、执行者原始回答、评分结论与候选版本按哈希绑定，`status` 用 `PROMOTION_RECORDED` 与 `PROMOTED` 区分“已记录”和“已生效”。可把实际验证方法记为一个[资产候选](../../iterations/0.9.1/ASSET.md)，下次相关 Intake 只读核对，不自动复制、执行或上传私有内容。
+如果 RSI 指“递归自我改进”，当前尚无专用递归循环、自动创建 FF 改进分支、完整自动对照评估或自动晋级为默认版本的系统。一次用户发起的复盘可以提出改进 FF 的候选，但不会递归改写自己的技能、权限或批准记录，也不会自动合并、发布。本版补充了[用户发起的 FF 改进方法](../../skills/ff-retro/references/ff-improvement.md)：冻结旧版/失败及正常控制，隔离候选，独立审核后等待用户确认晋级；没有自动递归评估引擎。可选证据工具 `node .forgeflow/ff-rsi.mjs` 把失败样本、正常对照、执行者原始回答、评分结论与候选版本按哈希绑定，`status` 用 `PROMOTION_RECORDED` 与 `PROMOTED` 区分“已记录”和“已生效”。可把实际验证方法记为一个[资产候选](https://github.com/chyhelloworld/ForgeFlowSkill/blob/453ea48b0596738595ef15f0bd109c6d3ecf1615/iterations/0.9.1/ASSET.md)，下次相关 Intake 只读核对，不自动复制、执行或上传私有内容。
 
 
 ## 技能索引
@@ -147,7 +155,7 @@ Intake至Deliver的九个工作流主职责按缺口选择；Diagnose / TDD / Ha
 
 先看多轮讨论提炼的目的、总需求、约束、取舍与未知；原话仅用于追溯。总需求衍生子需求，再关联有职责/边界/协作/验收的模块及任务；任务完成不等于需求通过，跨模块路径单独验证。旧项目先观察相关行为，可选一次针对未知的 grill-me；跳过或不知道都保留未知。探索不改基线，明确转向时说明差异、可复用与返工/迁移/维护风险及较小方案。设计和测试从首个完整纵向切片开始。
 
-每个任务/切片收尾或中断时，用符合/问题/未知/不适用加证据观察需求理解、设计、交付、变化适应、成本；没有用户反馈不算满意，缺token如实记缺失。用户随时可报问题；重要问题可触发深入复盘，普通问题归并到已有记录，不自动新增永久门禁或上传日志。[合成示例](../../examples/intent-loop-minimal.md)展示局部通过而整体仍失败的关联；[候选边界](../../iterations/0.9.6-intent.1/README.md)区分脚本、模拟与原生结果。
+每个任务/切片收尾或中断时，用符合/问题/未知/不适用加证据观察需求理解、设计、交付、变化适应、成本；没有用户反馈不算满意，缺token如实记缺失。用户随时可报问题；重要问题可触发深入复盘，普通问题归并到已有记录，不自动新增永久门禁或上传日志。[合成示例](../../examples/intent-loop-minimal.md)展示局部通过而整体仍失败的关联；[候选边界](https://github.com/chyhelloworld/ForgeFlowSkill/blob/453ea48b0596738595ef15f0bd109c6d3ecf1615/iterations/0.9.6-intent.1/README.md)区分脚本、模拟与原生结果。
 
 ## 0.9.6 可选架构评估
 

@@ -8,7 +8,7 @@ import sys
 import tarfile
 import time
 
-from check_source import active_doc, git, git_paths
+from check_source import active_doc, git, git_paths, index_files, snapshot_errors
 
 
 PYTHON = (sys.executable, '-B', '-X', 'utf8')
@@ -74,13 +74,21 @@ def require_fixture_root():
 
 def pre_push_plan(refs, remote):
     plan = {}
-    for oid, paths in find_push_tips(refs, remote).items():
+    tips = find_push_tips(refs, remote)
+    for oid, paths in tips.items():
         groups = sorted(selected_groups(paths))
         print(f'{oid}: selected checks: {", ".join(groups) or "none"}', flush=True)
         if groups:
             plan[oid] = groups
     if any('installer' in groups or 'openspec' in groups for groups in plan.values()):
         require_fixture_root()
+    # Even an unselected deletion can break links from unchanged documents.
+    for oid, paths in tips.items():
+        if not paths:
+            continue
+        problems = snapshot_errors(index_files(oid), paths)
+        if problems:
+            raise SystemExit(f'{oid}:\n' + '\n'.join(problems))
     return plan
 
 
@@ -189,7 +197,10 @@ def main():
     if args.workspace is None:
         if args.mode == 'pre-push':
             # Forward the checks selected from Git's refs through the workspace wrapper.
-            selected = json.dumps(pre_push_plan(sys.stdin, args.remote)).encode('utf-8')
+            plan = pre_push_plan(sys.stdin, args.remote)
+            if not plan:
+                return 0
+            selected = json.dumps(plan).encode('utf-8')
         else:
             require_fixture_root()
             selected = None
@@ -201,8 +212,10 @@ def main():
         parser.error('Expected the owned workspace created by the repository test runner.')
     if args.mode == 'pre-push':
         failed = False
-        for oid, groups in json.load(sys.stdin).items():
-            directory = workspace / oid
+        # Keep nested Windows exports short. Full commit IDs remain in the plan output.
+        for number, (oid, groups) in enumerate(json.load(sys.stdin).items()):
+            directory = workspace / str(number)
+            print(f'{oid}: workspace {directory}', flush=True)
             directory.mkdir()
             run = Run(directory, checkout_fixture(oid, directory), logs, f'{oid[:12]}-')
             run.groups(groups)
