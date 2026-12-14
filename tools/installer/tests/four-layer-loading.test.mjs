@@ -34,6 +34,7 @@ test('ff-review distributes the discoverable checkup entry and its optional refe
     const skill = payload[`${entry}SKILL.md`].toString();
     assert.match(skill, /^description:.*体检这个项目/m, host);
     assert.ok(skill.includes(`](${reference})`), host);
+    assert.ok(payload[entry + "scripts/project_disk.py"], host);
     assert.deepEqual(payload[`${entry}${reference}`], expected, host);
   }
 });
