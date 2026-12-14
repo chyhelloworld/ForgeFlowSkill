@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+from pathlib import PurePath
 import re
 import shutil
 import stat
@@ -21,13 +22,14 @@ def project_root(path):
         path = "\\\\?\\" + path
     if os.path.dirname(path) == path:
         raise ValueError
-    ancestor = path
-    while os.path.dirname(ancestor) != ancestor:
-        if boundary(os.lstat(ancestor)):
+    # lstat protects only the last component. Check each prefix before descending.
+    root = PurePath(path)
+    prefix = PurePath(root.anchor)
+    for name in root.parts[1:]:
+        prefix /= name
+        info = os.lstat(str(prefix))
+        if boundary(info) or not stat.S_ISDIR(info.st_mode):
             raise ValueError
-        ancestor = os.path.dirname(ancestor)
-    if not stat.S_ISDIR(os.lstat(path).st_mode):
-        raise ValueError
     return path
 
 
@@ -52,15 +54,25 @@ def measure(root, limit):
     seen = set()
     allocated = 0 if os.name != "nt" else None
     errors = skipped = duplicates = entries = 0
+    unfinished = set()
+
+    def mark(directory):
+        # Only known directory names may appear here, never an unreadable file.
+        unfinished.add(directory[len(root) + 1:].partition(os.sep)[0])
+
     pending = [root]
     deadline = time.monotonic() + 30
     truncated = False
     while pending and not truncated:
+        if entries >= limit or time.monotonic() >= deadline:
+            truncated = True
+            break
         path = pending.pop()
         try:
             with os.scandir(path) as items:
                 for item in items:
                     if entries >= limit or time.monotonic() >= deadline:
+                        mark(path)
                         truncated = True
                         break
                     entries += 1
@@ -81,6 +93,7 @@ def measure(root, limit):
                         elif stat.S_ISREG(info.st_mode):
                             if info.st_nlink > 1:
                                 if not info.st_ino:
+                                    mark(path)
                                     errors += 1
                                     continue
                                 if info.st_ino in seen:
@@ -94,9 +107,19 @@ def measure(root, limit):
                         else:
                             skipped += 1
                     except OSError:
+                        mark(path)
                         errors += 1
         except OSError:
+            mark(path)
             errors += 1
+    for directory in pending:
+        mark(directory)
+    gaps = {}
+    if unfinished:
+        gaps['root_incomplete'] = '' in unfinished
+        unfinished.discard('')
+        gaps['unfinished_dirs'] = sorted(unfinished)[:8]
+        gaps['more_unfinished_dirs'] = max(0, len(unfinished) - 8)
     unknown = not direct and (errors or skipped or truncated)
     top = {}
     for directory, size in direct.items():
@@ -108,7 +131,7 @@ def measure(root, limit):
                 top_level_logical_bytes={k: top[k] for k in sorted(top, key=top.get, reverse=True)[:8]},
                 largest_direct_logical_bytes={os.path.relpath(p, root): direct[p] for p in largest},
                 entries=entries, errors=errors, excluded=skipped, truncated=truncated,
-                duplicate_links=duplicates, partial=bool(errors or skipped or truncated))
+                duplicate_links=duplicates, partial=bool(errors or skipped or truncated), **gaps)
 
 
 if __name__ == "__main__":
