@@ -406,14 +406,14 @@
     "skills/ff-review/references/full-workflow.md": "b97a04172d1053ca88e32bed58684f45a91574de1c83687ccdcb0af0a0581f07",
     "skills/ff-review/references/health.md": "948fc97962163343c8795720106d837b2b3c1c6478b959979d4c3a1137a07e5e",
     "skills/ff-review/references/intent-loop.md": "94601ef47ae9eab8de784e1f4b592d9eb4b526f7aa32459fb16547f75bbb2890",
-    "skills/ff-review/references/project-checkup.md": "e098596de12e8c6b60b41b5f05a0443bc8a70dfbe3c1ec26455746b01247feba",
+    "skills/ff-review/references/project-checkup.md": "52b434f303ab0bd371e75079acb74a0dac6b2b61fa41227e8cb17c1f2c26b5e2",
     "skills/ff-review/references/project-consistency.md": "89699fe9c2037cc0fe783da5b02422b4701388df2786901ab0947e29c5182cfd",
     "skills/ff-review/references/review-handoff.md": "21b9dc15ea238f57f21117e2d47f190692fc8ea5dec6b1507148a048522cbfb5",
     "skills/ff-review/references/reviews.md": "9a872e50c01f86e91fac7ab5f3e9246b55b1f9827feef960063c4763ed6247c5",
     "skills/ff-review/references/spec-lifecycle.md": "953afd88a181a89162459445d3aaae5d7c962f02d6c849d9a2c630a861c34b0f",
     "skills/ff-review/references/visual-review.md": "34c632099753f740285eb98568e05fbb1e9f7674c2aed37f59b2e70a9f0e9a9d",
     "skills/ff-review/scripts/health.py": "b8db68e04024554a2de7c1760241cc3bcd3113732218bcb6f1db36fc4b9b7f6e",
-    "skills/ff-review/scripts/project_disk.py": "b312003ef86bee88117d897c94170eae74e29a083afaaebd237d186fae40ea4e",
+    "skills/ff-review/scripts/project_disk.py": "2029b8f0d6ab2c1d2e4a17418667cefdb5be081bdf0f3a9862331c67625b1202",
     "skills/ff-spec/LICENSE-MATT": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
     "skills/ff-spec/NOTICE.md": "e4e25e9ed6c784045df8cc44fa1b2ca44c6163c3f6a6c19691d200124437b323",
     "skills/ff-spec/SKILL.md": "e6dee4532a3e328e3bf8e0ee54af661e2c648789945969d43881025d79095ecb",
@@ -573,7 +573,7 @@
     "tools/workflow/test_intent_view.py": "fb7dcb0901552b3ecdd3805c117f7e0f94bae0385f55528433caae9b203fe5ca",
     "tools/workflow/test_journey.py": "c853d38a7f7961d63ce248b448c0d379b4cd803170d4acaa6c98994c8c54bc7e",
     "tools/workflow/test_lightweight_intake.mjs": "8f22fe034d969bdf552d23ac1a0ad6c95fae9d1e463d94eae65f1b9614fa9353",
-    "tools/workflow/test_project_disk.py": "ba3d71737505f6b9ae28eb93d2c850cf78e987b6f7f81b4facd3dced00c7cd5e",
+    "tools/workflow/test_project_disk.py": "2805b81ec031f2c15c4fe361e5b55b546bc03d4e4648a099436e77201c358e30",
     "tools/workflow/test_resume.py": "ccc8bc77d30713f2c88fb1ec584a3e517db47083935151392e9c09c58f3194bc"
   }
 }
