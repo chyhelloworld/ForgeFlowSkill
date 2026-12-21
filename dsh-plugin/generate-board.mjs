@@ -112,7 +112,7 @@ function asArray(value) {
   return Array.isArray(value) ? value : [];
 }
 
-function buildEntries(list, kind, workspace, sourceRoot, titleCache) {
+function buildEntries(list, kind, workspace, sourceRoot, titleCache, check) {
   return asArray(list).map(function (entry) {
     const id = entry && typeof entry.id === 'string' ? entry.id : '';
     const ref = normalizeRef(entry && entry.ref, sourceRoot);
@@ -120,7 +120,7 @@ function buildEntries(list, kind, workspace, sourceRoot, titleCache) {
     if (id && ref) {
       const refPath = ref.split('#')[0];
       const file = path.isAbsolute(refPath) ? refPath : path.join(workspace, refPath);
-      if (!titleCache.has(file)) titleCache.set(file, readText(file));
+      if (!titleCache.has(file)) titleCache.set(file, readText(check(file)));
       const text = titleCache.get(file);
       title = findTitle(text, id) || (kind === 'module' ? moduleHeading(text) : null);
       if (kind === 'module') title = shortModuleTitle(title);
@@ -145,11 +145,11 @@ function buildEntries(list, kind, workspace, sourceRoot, titleCache) {
   });
 }
 
-function architectureDocs(workspace, docs, sourceRoot) {
+function architectureDocs(workspace, docs, sourceRoot, check) {
   return docs.map(function (doc) {
     const file = resolveInput(workspace, doc, sourceRoot);
     const relative = slash(path.relative(workspace, file));
-    const text = readText(file);
+    const text = readText(check(file));
     return {
       title: firstHeading(text) || path.basename(file),
       ref: relative,
@@ -215,12 +215,12 @@ export function countCheckboxes(text) {
   return { done: done, total: total };
 }
 
-function readProgress(workspace) {
+function readProgress(workspace, check) {
   const dir = path.join(workspace, 'openspec', 'changes');
   if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
     return { source: null, done: null, total: null, changes: [], reason: '未启用 OpenSpec（openspec/changes 不存在）' };
   }
-  const changes = fs.readdirSync(dir, { withFileTypes: true })
+  const changes = fs.readdirSync(check(dir), { withFileTypes: true })
     .filter(function (entry) { return entry.isDirectory() && entry.name !== 'archive'; })
     .map(function (entry) { return entry.name; })
     .sort();
@@ -229,7 +229,7 @@ function readProgress(workspace) {
   let total = 0;
   for (const name of changes) {
     const file = path.join(dir, name, 'tasks.md');
-    const text = readTextStrict(file);
+    const text = readTextStrict(check(file));
     if (text === null) continue;
     const result = countCheckboxes(text);
     if (result.total === 0) continue;
@@ -277,6 +277,7 @@ function validateMapping(mapping) {
 
 export function buildBoard(options) {
   const workspace = path.resolve(options.workspace || process.cwd());
+  const check = options.checkInput || (file => file);
   const intentPath = options.intent
     ? resolveInput(workspace, options.intent, options.sourceRoot)
     : INTENT_CANDIDATES.map(function (candidate) { return path.join(workspace, candidate); }).find(function (candidate) { return fs.existsSync(candidate); });
@@ -287,7 +288,7 @@ export function buildBoard(options) {
   if (!options.takeover && options.targetDocs?.length) throw new Error('--target-doc 仅用于 --takeover');
   let mapping = { format: 'intent-links-v1' };
   if (hasIntent) {
-    const raw = readText(intentPath);
+    const raw = readText(check(intentPath));
     if (raw === null) throw new Error('无法读取意图映射：' + intentPath);
     try {
       mapping = JSON.parse(raw);
@@ -308,7 +309,7 @@ export function buildBoard(options) {
   const sources = intentRel ? [intentRel] : [];
   const observed = options.takeover ? takeoverDocs(workspace, options.architectureDocs || [], sourceRoot) : [];
   const target = options.takeover ? takeoverDocs(workspace, options.targetDocs || [], sourceRoot) : [];
-  const architecture = options.takeover ? [...observed, ...target] : architectureDocs(workspace, options.architectureDocs || [], sourceRoot);
+  const architecture = options.takeover ? [...observed, ...target] : architectureDocs(workspace, options.architectureDocs || [], sourceRoot, check);
   if (options.takeover && observed.some(doc => target.some(candidate => candidate.ref === doc.ref))) {
     throw new Error('同一资料不能同时作为现状和目标；请分别指定');
   }
@@ -330,7 +331,7 @@ export function buildBoard(options) {
     format: FORMAT,
     sources: sources,
     intent: { ref: intentRel, source_revision: mapping.source_revision || null, baseline_ref: normalizeRef(mapping.baseline_ref, sourceRoot) },
-    requirements: buildEntries(mapping.requirements, 'requirement', workspace, sourceRoot, titleCache),
+    requirements: buildEntries(mapping.requirements, 'requirement', workspace, sourceRoot, titleCache, check),
     architecture: {
       kind: projection?.graph ? 'graph' : architecture.length ? 'documents' : 'none',
       items: architecture,
@@ -340,16 +341,16 @@ export function buildBoard(options) {
         ? '没有结构化项目架构模型；以下为参考文档，其中可能包含方法说明而非本项目的组件与依赖。'
         : '没有提供架构文档；重新生成时可用 --architecture-doc 指定。'),
     },
-    modules: buildEntries(mapping.modules, 'module', workspace, sourceRoot, titleCache),
+    modules: buildEntries(mapping.modules, 'module', workspace, sourceRoot, titleCache, check),
     tasks: {
-      items: buildEntries(mapping.tasks, 'task', workspace, sourceRoot, titleCache),
-      progress: readProgress(workspace),
+      items: buildEntries(mapping.tasks, 'task', workspace, sourceRoot, titleCache, check),
+      progress: readProgress(workspace, check),
     },
-    acceptance: buildEntries(mapping.acceptance, 'acceptance', workspace, sourceRoot, titleCache),
+    acceptance: buildEntries(mapping.acceptance, 'acceptance', workspace, sourceRoot, titleCache, check),
   };
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const options = { architectureDocs: [], targetDocs: [] };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -359,7 +360,7 @@ function parseArgs(argv) {
     else if (arg === '--help' || arg === '-h') options.help = true;
     else if (arg === '--workspace' || arg === '--intent' || arg === '--source-root' || arg === '--architecture-doc' || arg === '--architecture-graph' || arg === '--target-doc') {
       const value = argv[index + 1];
-      if (value === undefined) throw new Error(arg + ' 需要一个值');
+      if (!value || value.startsWith("--")) throw new Error(arg + ' 需要一个值');
       index += 1;
       if (arg === '--workspace') options.workspace = value;
       else if (arg === '--intent') options.intent = value;
@@ -377,17 +378,17 @@ function parseArgs(argv) {
 }
 
 // Export only the fixed generated-view path; never follow a symlink or touch source records.
-function writeHtml(workspace, html) {
+function writeView(workspace, output, text, label) {
   const dir = path.join(workspace, '.forgeflow');
   if (!fs.existsSync(dir)) fs.mkdirSync(dir);
-  if (!fs.lstatSync(dir).isDirectory()) throw new Error('HTML 导出要求 .forgeflow 是普通目录');
-  const file = path.join(workspace, HTML_OUTPUT);
+  if (!fs.lstatSync(dir).isDirectory()) throw new Error(label + '要求 .forgeflow 是普通目录');
+  const file = path.join(workspace, output);
   const state = fs.lstatSync(file, { throwIfNoEntry: false });
-  if (state && !state.isFile()) throw new Error('HTML 导出目标必须是普通文件');
-  const text = html + '\n';
-  if (state && readText(file) === text) return '架构看板未变化：' + HTML_OUTPUT;
+  if (state && !state.isFile()) throw new Error(label + '目标必须是普通文件');
+
+  if (state && readText(file) === text) return label + '未变化：' + output;
   const transfer = fs.mkdtempSync(path.join(dir, '.ff-board-'));
-  const next = path.join(transfer, 'view.html');
+  const next = path.join(transfer, 'view.tmp');
   try {
     fs.writeFileSync(next, text, { encoding: 'utf8', flag: 'wx' });
     fs.renameSync(next, file);
@@ -395,7 +396,11 @@ function writeHtml(workspace, html) {
     if (fs.existsSync(next)) fs.unlinkSync(next);
     fs.rmdirSync(transfer);
   }
-  return '架构看板已写入：' + HTML_OUTPUT;
+  return label + '已写入：' + output;
+}
+
+export function writeBoard(workspace, board) {
+  return writeView(workspace, DEFAULT_OUTPUT, JSON.stringify(board, null, 2) + '\n', '看板快照');
 }
 
 export function main(argv) {
@@ -417,7 +422,7 @@ export function main(argv) {
     if (options.html) {
       const html = renderArchitectureHtml(board);
       if (!options.write) process.stdout.write(html + '\n');
-      else console.log(writeHtml(workspace, html));
+      else console.log(writeView(workspace, HTML_OUTPUT, html + '\n', '架构看板'));
       return 0;
     }
     const progress = board.tasks.progress;
@@ -427,16 +432,7 @@ export function main(argv) {
       console.log(JSON.stringify(board, null, 2));
       return 0;
     }
-    const file = path.join(workspace, DEFAULT_OUTPUT);
-    const text = JSON.stringify(board, null, 2) + '\n';
-    const previous = readText(file);
-    if (previous === text) {
-      console.log('看板快照未变化：' + slash(path.relative(workspace, file)) + '（' + summary + '；' + progressText + '）');
-      return 0;
-    }
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, text, 'utf8');
-    console.log('看板快照已写入：' + slash(path.relative(workspace, file)) + '（' + summary + '；' + progressText + '）');
+    console.log(writeBoard(workspace, board) + '（' + summary + '；' + progressText + '）');
     return 0;
   } catch (error) {
     console.error('board: ' + error.message);

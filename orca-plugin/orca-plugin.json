@@ -1,0 +1,15 @@
+{
+  "manifestVersion": 2,
+  "id": "forgeflow",
+  "name": "ForgeFlow",
+  "version": "0.1.0",
+  "description": "只读查看项目快照。打开右栏时由本机 Node 工作进程读取当前根目录的 .forgeflow/board.json。",
+  "engines": {"orca": ">=1.4.311"},
+  "execution": "trusted-worker",
+  "main": "worker.mjs",
+  "capabilities": [{"kind":"workspace:read"}],
+  "contributes": {
+    "panels": [{"id":"overview","title":"ForgeFlow","icon":"layers","entry":"panel.html","ui":"html"}],
+    "customEditors": [{"id":"snapshot","title":"ForgeFlow","filenames":["board.json"],"priority":"option","frame":"isolated","entry":"editor.html"}]
+  }
+}
