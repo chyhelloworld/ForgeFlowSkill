@@ -1,5 +1,7 @@
 # ForgeFlow Skill
 
+只用 Orca 也可以[从本地 FF 源码预览、生成和更新看板快照](docs/user/ff-board.md)，无需安装 DSH。
+
 `0.10.0` 在现有目标模式中增加[只读进度与停滞复盘](docs/user/goal-progress.md)，并将选定的pstack工程方法融入原职责。不新增隔夜模式、后台调度或自动合并。实施范围及实测边界见[0.10记录](https://github.com/chyhelloworld/ForgeFlowSkill/blob/453ea48b0596738595ef15f0bd109c6d3ecf1615/iterations/0.10.0/README.md)。
 
 此前 `0.9.6-derivation.4` 基线在 `0.9.6-derivation.3 / 4f64f0e8` 上给[架构评估](docs/user/architecture-review.md)增加按当前决策检查颗粒度的简短判据，指出过粗/过细的具体位置及最小调整。完整保留上一候选的[推导修复](docs/user/architecture-derivation.md)、19项技能和既有能力；不自动更新真实安装。范围见[计划T2](planning/ARCHITECTURE-DERIVE-QUALITY-096.md)。

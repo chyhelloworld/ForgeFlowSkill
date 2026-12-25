@@ -212,3 +212,23 @@ test('removing or inverting any canonical rule is rejected by the same check', (
     }
   }
 });
+
+test('progress copies keep the same authorization and unreadable-policy boundaries', () => {
+  const line = readText(intent).split('\n').find(row => row.includes('先核记录模式和授权'));
+  assert.match(line, /沿用已有授权，不重复请示，本次限制优先/);
+  assert.match(line, /只读、模式 0 或未经授权保存.*策略读取失败不能当作未配置.*不自建文件/);
+  for (const file of ['ROUTING.md', lifecycle, 'docs/FF-中文使用手册.md',
+    ...['intake', 'plan', 'implement', 'handoff'].map(role => `skills/ff-${role}/SKILL.md`),
+    ...['plan', 'implement'].map(role => `skills/ff-${role}/references/full-workflow.md`)]) {
+    assert.ok(readText(file).includes(line), file);
+  }
+});
+
+test('review entry and user guide carry the backend decision from the local review reference', () => {
+  const rule = readText('skills/ff-review/references/reviews.md').split('\n')
+    .find(row => row.startsWith('按用户和项目更严格的要求执行'));
+  assert.match(rule, /未配置或明确关闭.*启动前.*允许替换.*指定必用.*已调用失败.*保留原始失败.*仅总评.*原上下文/);
+  for (const file of ['skills/ff-review/SKILL.md', 'docs/user/review-backends.md']) {
+    assert.ok(readText(file).includes(rule), file);
+  }
+});

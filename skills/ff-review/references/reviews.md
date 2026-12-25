@@ -51,7 +51,11 @@
 
 接受外部结论前同时核对工具返回码为 0、记录 `error === null`、`exitCode === 0`、`timedOut === false`，再判断 `verdict`；正常执行也可能判 fail/needs-evidence。`reportedVerdict` 只是后端原始结论，不作验收：失败/超时的可解析回答有效 verdict 为 needs-evidence，不可解析为 unparsed。旧版记录也按上述运行状态核对，不只看 pass 字样。
 
-外部后端的只读限制靠 `codex --sandbox read-only` / `claude --permission-mode plan --permission-prompts none --bare --strict-mcp-config`，ff-reviewer 不验证后端真的没写文件；`independence: "L2"` 是配置声明的异模型，不是密码学证明。审查者可能因本机 MCP/沙箱环境读不到文件；brief 内嵌原文仍可审，但文件读取成功必须标未证明。没有配置、配置为 disabled 或后端不可用时才回到原独立子代理/新上下文流程；后端失败写 NOT_RUN/待验证，不改写成自审通过。修复复核用同一后端时重新生成 brief、附上一份记录和未关闭发现编号，不因“同一个 CLI”省略复核。
+外部后端的只读限制靠 `codex --sandbox read-only` / `claude --permission-mode plan --permission-prompts none --bare --strict-mcp-config`，ff-reviewer 不验证后端真的没写文件；`independence: "L2"` 是配置声明的异模型，不是密码学证明。审查者可能因本机 MCP/沙箱环境读不到文件；brief 内嵌原文仍可审，但文件读取成功必须标未证明。
+
+按用户和项目更严格的要求执行。未配置或明确关闭时，需要审查就沿用获准的独立读者路径，说明谁查了什么。配置读错不能当关闭。启用后若启动前确认不可用，仅在允许替换且满足独立性时改用其他独立方式并披露，否则（含指定必用）标 NOT_RUN/待验证。已调用失败、超时或无法解析时保留原始失败和输出，说明审查未得可用结果，不能据此判产品失败，也不得换人、自审或凭总评签通过。成功时核原回答、覆盖范围和已有分项记录，目标与主流程、计划、代码各看结论及依据，仅总评或缺项保持相应待验证。相同后端或模型不证明是原读者。无法证明原上下文延续时说明重读了哪些原发现、新证据及独立性限制，原审查者复核仍待完成。
+
+修复复核用同一后端时重新生成 brief、附上一份记录和未关闭发现编号，不因“同一个 CLI”省略复核。
 
 ## 修复、分流与复用
 
