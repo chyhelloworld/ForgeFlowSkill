@@ -71,8 +71,12 @@ function projectRecords(board, input, workspace, checkInput) {
   if (goal) {
     const raw = JSON.parse(read(checkpoint.ref, checkpoint.sha256));
     if (goal.execution.lastRecordedState === 'running' && raw.progress?.execution?.state !== 'running') reject();
+    // Match projectGoalStatus using the checkpoint itself, not the report's action list.
+    const id = raw.progress?.currentActionId;
+    const currentActionId = typeof id === 'string' && id.trim() && Array.isArray(raw.actions) &&
+      raw.actions.some(action => action?.id === id) ? id : null;
     if (raw.projectRoot !== workspace || !short(goalRevision) || goal.goal.currentRevision !== goalRevision ||
-        goal.goal.recordedRevision !== raw.goalRevision || goal.currentActionId !== raw.progress?.currentActionId) reject();
+        goal.goal.recordedRevision !== raw.goalRevision || goal.currentActionId !== currentActionId) reject();
     // The caller supplied a historical query, not a live inspection of external receipts.
     records.queriedAt = short(goal.times?.queriedAt);
     const effective = goal.progress?.lastEffectiveProgress;

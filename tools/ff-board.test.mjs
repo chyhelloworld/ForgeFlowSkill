@@ -3,6 +3,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { createHash } from 'node:crypto';
+import { goalStatus } from './openspec/ff-goal-status.mjs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -81,4 +83,39 @@ test('standalone FF source files keep two host-free projects separate', () => {
   assert.equal(read(a), preview);
   assert.equal(fs.statSync(file(a)).mtimeMs, time);
   fs.rmSync(root, { recursive: true });
+});
+test('board accepts goalStatus without a current action but rejects a different action', t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(process.env.FF_TEST_ROOT || os.tmpdir(), 'ff-action-')));
+  t.after(() => fs.rmSync(root, { recursive: true }));
+  const source = fileURLToPath(new URL('../', import.meta.url));
+  const index = 'intent-view-links.json';
+  fs.copyFileSync(path.join(source, 'iterations/0.11.0/pilot', index), path.join(root, index));
+  const report = spawnSync('python', ['-B', '-X', 'utf8', path.join(source, 'tools/workflow/intent_view.py'),
+    '--root', root, '--index', index, '--json'], { encoding: 'utf8' });
+  assert.equal(report.status, 0, report.stderr);
+  const intent = JSON.parse(report.stdout);
+  const ref = 'checkpoint.json';
+  const actions = ['T-input', 'T-output'].map(id => ({ id, title: id, state: 'pending' }));
+  for (const currentActionId of [undefined, null, 'missing', '', 'T-input']) {
+    const data = JSON.stringify({ version: 1, projectRoot: root, goalRevision: 'g1', actions,
+      dependencies: [], progress: { currentActionId } });
+    fs.writeFileSync(path.join(root, ref), data);
+    let output = '';
+    assert.equal(goalStatus(['--goal', ref, '--current-goal', 'g1', '--json'],
+      { project: root, out: { write: chunk => output += chunk } }), 0);
+    const goal = JSON.parse(output);
+    assert.equal(goal.currentActionId, currentActionId === 'T-input' ? currentActionId : null);
+    const checkpoint = { ref, sha256: createHash('sha256').update(data).digest('hex') };
+    const run = status => spawnSync(process.execPath, [path.join(source, 'tools/ff-board.mjs'),
+      '--workspace', root, '--intent', index, '--records-stdin'], { encoding: 'utf8',
+      input: JSON.stringify({ intent, sourceRevision: intent.declared_source_revision, goalRevision: 'g1', checkpoint, goal: status }) });
+    const result = run(goal);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).records.last?.id ?? null, goal.currentActionId);
+    for (const wrong of goal.currentActionId ? [null, 'T-output'] : ['T-input']) {
+      const rejected = run({ ...goal, currentActionId: wrong });
+      assert.equal(rejected.status, 1);
+      assert.match(rejected.stderr, /请重新核对原件/);
+    }
+  }
 });
